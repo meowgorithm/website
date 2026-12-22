@@ -26,6 +26,8 @@
                 --replace-fail 'HTTP/1.1\r\n\n' 'HTTP/1.1\r\nHost: localhost\r\n\r\n'
             '';
           });
+          # relude's doctest suite fails under GHC 9.14; minio-hs needs it, so skip its tests.
+          relude = pkgs.haskell.lib.dontCheck super.relude;
         };
       };
 
