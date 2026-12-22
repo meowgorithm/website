@@ -58,7 +58,7 @@ def check(port):
         if ext == "js":
             js = data
 
-    if b"Christian Rocha" not in js or b"MMXXV" not in js:
+    if b"Christian Rocha" not in js or b"Copyright \xc2\xa9 " not in js:
         raise AssertionError("Missing rendered homepage content in JS bundle")
 
     missing = fetch(port, "/missing-smoke-check", 404, "text/html")

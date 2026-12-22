@@ -26,10 +26,10 @@ body {
 }
 a {
   text-decoration: none;
-  color: #f2ff4d;
+  color: #fbff7c;
 }
 a:visited {
-  color: #f2ff4d;
+  color: #fbff7c;
 }
 h1 {
   font-size: 0.9rem;
@@ -42,6 +42,7 @@ h1 + p,
 p + p {
   font: 2.15rem/108% var(--pantheon);
   font-variation-settings: normal;
+  max-width: 50rem;
 }
 .contact li {
   display: inline;
@@ -67,12 +68,23 @@ footer {
   cursor: pointer;
 }
 @media (max-width: 40rem) {
+  h1 + p,
+  p + p {
+    font-size: 1.9rem;
+  }
+
   body {
     padding-left: 2rem;
     padding-right: 2rem;
   }
-  .fingerprint {
-    white-space: pre-wrap;
+  .fingerprint-half {
+    display: block;
+  }
+  .fingerprint-gap {
+    display: none;
+  }
+  .copyright-name {
+    display: block;
   }
 }
 

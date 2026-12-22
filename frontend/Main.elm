@@ -8,6 +8,8 @@ import Html.Events exposing (onClick)
 import Json.Decode as Decode
 import RomanNumeral
 import String
+import Task
+import Time
 import Url
 
 
@@ -38,6 +40,7 @@ type alias Model =
     { key : Nav.Key
     , route : Route
     , yearToggled : Bool
+    , year : Maybe Int
     }
 
 
@@ -45,6 +48,7 @@ type Msg
     = LinkClicked Browser.UrlRequest
     | UrlChanged Url.Url
     | ToggleYear
+    | GotYear Int
 
 
 port setBodyClass : String -> Cmd msg
@@ -59,9 +63,13 @@ init flags url key =
 
         route =
             routeForStatus decodedFlags.status url.path
+
+        currentYear =
+            Task.map2 Time.toYear Time.here Time.now
+                |> Task.perform GotYear
     in
-    ( { key = key, route = route, yearToggled = False }
-    , setBodyClass (bodyClass route)
+    ( { key = key, route = route, yearToggled = False, year = Nothing }
+    , Cmd.batch [ setBodyClass (bodyClass route), currentYear ]
     )
 
 
@@ -136,6 +144,9 @@ update msg model =
         ToggleYear ->
             ( { model | yearToggled = not model.yearToggled }, Cmd.none )
 
+        GotYear year ->
+            ( { model | year = Just year }, Cmd.none )
+
 
 subscriptions : Model -> Sub Msg
 subscriptions _ =
@@ -146,7 +157,7 @@ view : Model -> Browser.Document Msg
 view model =
     case model.route of
         Home ->
-            { title = "Hello", body = homePage model.yearToggled }
+            { title = "Hello", body = homePage model }
 
         NotFound ->
             { title = "404 Not Found"
@@ -171,8 +182,8 @@ errorPage heading message =
     ]
 
 
-homePage : Bool -> List (Html Msg)
-homePage yearToggled =
+homePage : Model -> List (Html Msg)
+homePage model =
     [ h1 [] [ text "Christian Rocha" ]
     , p []
         [ text "Christian is an "
@@ -200,27 +211,28 @@ homePage yearToggled =
             ]
         , p [ class "fingerprint" ]
             [ a [ href "/pgp.asc" ]
-                [ text "92B3 C5E8 3E30 9FE6 4CB2  F833 589F 6FDD 5B82 0611" ]
+                [ span [ class "fingerprint-half" ] [ text "92B3 C5E8 3E30 9FE6 4CB2" ]
+                , span [ class "fingerprint-gap" ] [ text "  " ]
+                , span [ class "fingerprint-half" ] [ text "F833 589F 6FDD 5B82 0611" ]
+                ]
             ]
         , text "Copyright © "
         , span [ class "year", onClick ToggleYear ]
-            [ text (yearText yearToggled) ]
-        , text " Christian Rocha"
+            [ text (yearText model.yearToggled model.year) ]
+        , text " "
+        , span [ class "copyright-name" ] [ text "Christian Rocha" ]
         ]
     ]
 
 
-yearText : Bool -> String
-yearText yearToggled =
-    if yearToggled then
-        RomanNumeral.fromRoman romanYear
-            |> Maybe.withDefault 2025
-            |> String.fromInt
+yearText : Bool -> Maybe Int -> String
+yearText yearToggled maybeYear =
+    case ( yearToggled, maybeYear ) of
+        ( True, Just year ) ->
+            String.fromInt year
 
-    else
-        romanYear
+        ( False, Just year ) ->
+            RomanNumeral.toRoman year
 
-
-romanYear : String
-romanYear =
-    "MMXXV"
+        ( _, Nothing ) ->
+            ""

@@ -1,55 +1,36 @@
-module RomanNumeral exposing (fromRoman)
+module RomanNumeral exposing (toRoman)
 
 import String
 
 
-fromRoman : String -> Maybe Int
-fromRoman roman =
-    String.foldl step (Ok ( 0, 0 )) roman
-        |> Result.map (\( total, _ ) -> total)
-        |> Result.toMaybe
+toRoman : Int -> String
+toRoman number =
+    List.foldl step ( number, "" ) numeralValues
+        |> Tuple.second
 
 
-step : Char -> Result String ( Int, Int ) -> Result String ( Int, Int )
-step char accumulated =
-    Result.andThen
-        (\( total, previous ) ->
-            case numeralValue char of
-                Nothing ->
-                    Err ("Invalid Roman numeral: " ++ String.fromChar char)
-
-                Just current ->
-                    Ok
-                        ( total + current - (if current > previous then 2 * previous else 0)
-                        , current
-                        )
-        )
-        accumulated
+step : ( Int, String ) -> ( Int, String ) -> ( Int, String )
+step ( value, numeral ) ( remaining, result ) =
+    let
+        count =
+            remaining // value
+    in
+    ( remaining - count * value, result ++ String.repeat count numeral )
 
 
-numeralValue : Char -> Maybe Int
-numeralValue char =
-    case char of
-        'I' ->
-            Just 1
-
-        'V' ->
-            Just 5
-
-        'X' ->
-            Just 10
-
-        'L' ->
-            Just 50
-
-        'C' ->
-            Just 100
-
-        'D' ->
-            Just 500
-
-        'M' ->
-            Just 1000
-
-        _ ->
-            Nothing
+numeralValues : List ( Int, String )
+numeralValues =
+    [ ( 1000, "M" )
+    , ( 900, "CM" )
+    , ( 500, "D" )
+    , ( 400, "CD" )
+    , ( 100, "C" )
+    , ( 90, "XC" )
+    , ( 50, "L" )
+    , ( 40, "XL" )
+    , ( 10, "X" )
+    , ( 9, "IX" )
+    , ( 5, "V" )
+    , ( 4, "IV" )
+    , ( 1, "I" )
+    ]
