@@ -2,11 +2,8 @@
   description = "";
 
   inputs = {
-    # nixpkgs-unstable, locked to a specific revision in flake.lock.
-    # Pinned to unstable (not a stable release branch) because stable
-    # nixos-25.05 only ships GHC 9.10.1/9.10.2, while the Dockerfile
-    # builds with GHC 9.10.3.
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # This snapshot includes GHC 9.14.2, matching HLS and cabal-install 3.18.2.0.
+    nixpkgs.url = "github:NixOS/nixpkgs/haskell-updates";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
@@ -16,14 +13,19 @@
     flake-utils,
   }:
     flake-utils.lib.eachDefaultSystem (system: let
-      ghcVersion = "ghc9103";
-
       pkgs = nixpkgs.legacyPackages.${system};
-
-      haskellPackages = pkgs.haskell.packages.${ghcVersion}.override {
+      haskellPackages = pkgs.haskell.packages.ghc9142.override {
         overrides = _: super: {
-          # The locked package set already has 0.30. Avoid running cabal2nix for it.
-          scotty = pkgs.haskell.lib.dontCheck super.scotty_0_30;
+          # Both the server and wai-middleware-static use Scotty 0.30.
+          # Allow GHC 9.14's containers 0.8.1 and keep Scotty's tests enabled.
+          scotty = pkgs.haskell.lib.overrideCabal super.scotty (old: {
+            postPatch = (old.postPatch or "") + ''
+              sed -i '/^[[:space:]]*containers[[:space:]]/s/< 0\.8,/< 0.9,/' scotty.cabal
+              # Warp now rejects the socket test's malformed HTTP/1.1 requests.
+              substituteInPlace test/Web/ScottySpec.hs \
+                --replace-fail 'HTTP/1.1\r\n\n' 'HTTP/1.1\r\nHost: localhost\r\n\r\n'
+            '';
+          });
         };
       };
 
@@ -76,10 +78,11 @@
         packages = p: [];
         buildInputs = with pkgs; [
           haskellPackages.blaze-from-html
-          haskellPackages.cabal-install
+          cabal-install
           haskellPackages.haskell-language-server
           haskellPackages.zlib
           nodejs_22
+          pkg-config
           zlib
         ];
       };

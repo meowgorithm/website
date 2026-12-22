@@ -80,7 +80,7 @@ executable webserver
     , blaze-html
     , bytestring
     , containers
-    , cryptonite
+    , crypton
     , directory
     , filepath
     , http-types
@@ -89,7 +89,6 @@ executable webserver
     , scotty                 ==0.30
     , string-conversions
     , text
-    , text-conversions
     , transformers
     , wai-extra
     , wai-middleware-static

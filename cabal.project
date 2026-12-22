@@ -2,4 +2,8 @@ packages: .
 
 -- Pin Hackage resolution so dependency solving is reproducible
 -- (locally and in the Docker build, which runs `cabal update` unpinned).
-index-state: hackage.haskell.org 2026-09-17T00:00:00Z
+index-state: hackage.haskell.org 2026-12-21T22:50:31Z
+
+-- Scotty 0.30 needs the pre-0.7 Form API. Allow that release to use
+-- GHC 9.14's base 4.22, as in the pinned Nixpkgs package set.
+allow-newer: http-api-data-0.6.3:base

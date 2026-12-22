@@ -16,8 +16,6 @@ import Data.Map qualified as Map
 import Data.String.Conversions (convertString)
 import Data.Text (Text)
 import Data.Text.Lazy qualified as LazyText
-import Data.Typeable (Typeable)
-import GHC.IO.Handle.Types (Handle)
 import Log (exitWithErrorMessage, logInfo, printLnToStderr)
 import Network.HTTP.Types (forbidden403, internalServerError500, notFound404)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
@@ -25,6 +23,7 @@ import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
 import Network.Wai.Middleware.Static qualified as Static
 import Static (hashFiles)
 import System.Environment.MrEnv (envAsBool, envAsInt)
+import System.IO (Handle)
 import System.Process (ProcessHandle, createProcess, proc)
 import Text.Blaze.Html.Renderer.Text (renderHtml)
 import Text.Blaze.Html5 ((!))
@@ -99,7 +98,7 @@ data Except
     = Forbidden
     | NotFound
     | Error String
-    deriving (Show, Eq, Typeable, Exception)
+    deriving (Show, Eq, Exception)
 
 
 -- | HTTP exception handling.

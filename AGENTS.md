@@ -20,7 +20,8 @@ npm start          # vite build --watch (dev mode, same output dir)
 
 ### Server
 ```sh
-nix develop        # pinned dev environment (GHC 9.10.3, HLS, cabal, nodejs_22, zlib)
+nix develop        # GHC 9.14.2, HLS, cabal-install 3.18.2.0, nodejs_22, zlib
+cabal update       # first run or after advancing the Hackage index-state
 cabal build        # inside nix develop
 ```
 
@@ -41,7 +42,8 @@ Fly uses `Dockerfile.fly` and the flake's separate `.#webserver` and `.#static` 
 ## Gotchas
 
 - **`static/` is generated and gitignored.** Vite outputs `static/main.css` and `static/main.js` there (unhashed filenames configured in `vite.config.ts`, because the server does its own hashing, see below). Don't commit it; don't expect it to exist after a fresh clone — run `npm run build` first.
-- **GHC version is pinned to 9.10.3** via `Dockerfile` (`haskell:9.10.3`), `flake.nix` (`ghc9103` from locked nixpkgs-unstable, since stable branches don't ship 9.10.3), and `cabal.project.freeze` (which pins `base ==4.20.2.0`). Mismatched GHCs make cabal fail to resolve dependencies (freeze conflicts) and HLS cradles error out. Keep all three in sync; regenerate the freeze file (`cabal freeze`) rather than hand-editing it. `cabal.project` also pins a Hackage `index-state` for reproducible resolution. GHC >= 9.10 requires `ghc-options: -threaded` on the executable (Warp's timer manager errors otherwise at request time).
+- **Keep GHC 9.14.2 and cabal-install 3.18.2.0 in sync** across `flake.nix` and `Dockerfile`. Verify upstream checksums when updating the binaries. GHC supplies `base ==4.22.1.0` and its own Cabal library. Keep `-threaded` for Warp's timer manager.
+- **Cabal and Fly resolve libraries separately.** Cabal uses the Hackage `index-state` in `cabal.project`. To refresh dependencies, move the old freeze file aside and run `cabal freeze` with the pinned compiler. Recheck the scoped `http-api-data` exception when upgrading Scotty. Fly uses the Nixpkgs revision in `flake.lock`. Verify both `cabal build` and `nix build`.
 - **Cache busting via content hashes**: on startup (non-debug mode), `app/Static.hs` SHA256-hashes `static/main.css` and `static/main.js` (7-char hash) and writes copies like `static/main.abc1234.css`. The `page` template in `Main.hs` looks up hashed names from a `Map FilePath Text` (original path → hashed path), falling back to `/static/main.css` when the map is empty (debug mode / error pages). If you add new hashed assets, add them to `staticFilesSources` in `runWebserver` and look them up in `page`.
 - **Production smoke check.** Run `python3 test/smoke.py rocha-website:production` against the local Docker image with Python 3.11+. There is no Cabal test suite or frontend test setup. Ask before adding one.
 - **`CHANGELOG.md` is a stale template** (leftover from a differently-named project). Version in the cabal file is `0.1.0.0` and unused.
