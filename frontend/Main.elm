@@ -1,0 +1,226 @@
+port module Main exposing (main)
+
+import Browser
+import Browser.Navigation as Nav
+import Html exposing (Html, a, em, footer, h1, li, p, span, text, ul)
+import Html.Attributes exposing (class, href)
+import Html.Events exposing (onClick)
+import Json.Decode as Decode
+import RomanNumeral
+import String
+import Url
+
+
+main : Program Decode.Value Model Msg
+main =
+    Browser.application
+        { init = init
+        , view = view
+        , update = update
+        , subscriptions = subscriptions
+        , onUrlChange = UrlChanged
+        , onUrlRequest = LinkClicked
+        }
+
+
+type alias Flags =
+    { status : Int }
+
+
+type Route
+    = Home
+    | NotFound
+    | Forbidden
+    | ServerError
+
+
+type alias Model =
+    { key : Nav.Key
+    , route : Route
+    , yearToggled : Bool
+    }
+
+
+type Msg
+    = LinkClicked Browser.UrlRequest
+    | UrlChanged Url.Url
+    | ToggleYear
+
+
+port setBodyClass : String -> Cmd msg
+
+
+init : Decode.Value -> Url.Url -> Nav.Key -> ( Model, Cmd Msg )
+init flags url key =
+    let
+        decodedFlags =
+            Decode.decodeValue flagsDecoder flags
+                |> Result.withDefault { status = 200 }
+
+        route =
+            routeForStatus decodedFlags.status url.path
+    in
+    ( { key = key, route = route, yearToggled = False }
+    , setBodyClass (bodyClass route)
+    )
+
+
+flagsDecoder : Decode.Decoder Flags
+flagsDecoder =
+    Decode.map (\status -> { status = status }) (Decode.field "status" Decode.int)
+
+
+routeForStatus : Int -> String -> Route
+routeForStatus status path =
+    case status of
+        200 ->
+            routeForPath path
+
+        403 ->
+            Forbidden
+
+        500 ->
+            ServerError
+
+        _ ->
+            NotFound
+
+
+routeForPath : String -> Route
+routeForPath path =
+    if path == "/" then
+        Home
+
+    else
+        NotFound
+
+
+bodyClass : Route -> String
+bodyClass route =
+    if route == Home then
+        ""
+
+    else
+        "error"
+
+
+update : Msg -> Model -> ( Model, Cmd Msg )
+update msg model =
+    case msg of
+        LinkClicked urlRequest ->
+            case urlRequest of
+                Browser.Internal url ->
+                    if url.path == "/" then
+                        ( model, Nav.pushUrl model.key (Url.toString url) )
+
+                    else
+                        ( model, Nav.load (Url.toString url) )
+
+                Browser.External address ->
+                    ( model, Nav.load address )
+
+        UrlChanged url ->
+            let
+                route =
+                    routeForPath url.path
+
+                cmd =
+                    if route == model.route then
+                        Cmd.none
+
+                    else
+                        setBodyClass (bodyClass route)
+            in
+            ( { model | route = route, yearToggled = False }, cmd )
+
+        ToggleYear ->
+            ( { model | yearToggled = not model.yearToggled }, Cmd.none )
+
+
+subscriptions : Model -> Sub Msg
+subscriptions _ =
+    Sub.none
+
+
+view : Model -> Browser.Document Msg
+view model =
+    case model.route of
+        Home ->
+            { title = "Hello", body = homePage model.yearToggled }
+
+        NotFound ->
+            { title = "404 Not Found"
+            , body = errorPage "404 Not Found" "The resource you requested was not found on this server."
+            }
+
+        Forbidden ->
+            { title = "403 Forbidden"
+            , body = errorPage "403 Forbidden" "You are not allowed to taste the forbidden fruit."
+            }
+
+        ServerError ->
+            { title = "500 Internal Server Error"
+            , body = errorPage "500 Internal Server Error" "Something went wrong."
+            }
+
+
+errorPage : String -> String -> List (Html Msg)
+errorPage heading message =
+    [ h1 [] [ text heading ]
+    , p [] [ text message ]
+    ]
+
+
+homePage : Bool -> List (Html Msg)
+homePage yearToggled =
+    [ h1 [] [ text "Christian Rocha" ]
+    , p []
+        [ text "Christian is an "
+        , em [] [ text "homme d’affaires" ]
+        , text " and creative "
+        , em [] [ text "tour de force" ]
+        , text " who blurs the lines between business, art, design, and technology. "
+        , text "He believes these disciplines go hand in hand by the nature of the practice."
+        ]
+    , p []
+        [ text
+            "He has founded two venture-backed companies, built very popular open source software, and created brands with cult-like followings."
+        ]
+    , p []
+        [ text "Christian is currently the founder and CEO of "
+        , a [ href "https://charm.sh/" ] [ text "Charm" ]
+        , text "."
+        ]
+    , p [] [ text "Christian was born in Los Angeles and live and works in New York." ]
+    , footer []
+        [ ul [ class "contact" ]
+            [ li [] [ a [ href "https://linkedin.com/in/meowgorithm" ] [ text "LinkedIn" ] ]
+            , li [] [ a [ href "https://github.com/meowgorithm" ] [ text "GitHub" ] ]
+            , li [] [ a [ href "https://x.com/meowgorithm" ] [ text "X" ] ]
+            ]
+        , p [ class "fingerprint" ]
+            [ a [ href "/pgp.asc" ]
+                [ text "92B3 C5E8 3E30 9FE6 4CB2  F833 589F 6FDD 5B82 0611" ]
+            ]
+        , text "Copyright © "
+        , span [ class "year", onClick ToggleYear ]
+            [ text (yearText yearToggled) ]
+        , text " Christian Rocha"
+        ]
+    ]
+
+
+yearText : Bool -> String
+yearText yearToggled =
+    if yearToggled then
+        RomanNumeral.fromRoman romanYear
+            |> Maybe.withDefault 2025
+            |> String.fromInt
+
+    else
+        romanYear
+
+
+romanYear : String
+romanYear =
+    "MMXXV"

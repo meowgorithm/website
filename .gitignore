@@ -4,5 +4,6 @@
 /result-cache
 /bin/*
 **/node_modules/**
+**/elm-stuff
 /static/*
 .envrc

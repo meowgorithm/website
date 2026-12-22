@@ -20,7 +20,8 @@ import Data.Text qualified as T
 import Data.Text.Lazy qualified as LazyText
 import Fonts (FontCache, loadFonts, serveFont)
 import Log (exitWithErrorMessage, logInfo, printLnToStderr)
-import Network.HTTP.Types (forbidden403, internalServerError500, notFound404)
+import PgpKey (pgpKey)
+import Network.HTTP.Types (Status, forbidden403, internalServerError500, notFound404, ok200, statusCode)
 import Network.Wai (Middleware, requestHeaders)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
 import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
@@ -122,9 +123,9 @@ data Except
 -- | HTTP exception handling.
 handleException :: Config -> IORef Text -> S.ErrorHandler IO
 handleException cfg originRef = S.Handler $ \case
-    Forbidden -> respond forbidden403 forbiddenPage
-    NotFound -> respond notFound404 notFoundPage
-    Error _ -> respond internalServerError500 internalServerErrorPage
+    Forbidden -> respond forbidden403 (shellPage forbidden403 "403 Forbidden")
+    NotFound -> respond notFound404 (shellPage notFound404 "404 Not Found")
+    Error _ -> respond internalServerError500 (shellPage internalServerError500 "500 Internal Server Error")
     where
         respond status makePage = do
             origin <- liftIO $ readIORef originRef
@@ -178,9 +179,13 @@ webserver cfg originRef fonts = do
         host <- S.header "Host"
         proto <- S.header "X-Forwarded-Proto"
         let origin = viteOrigin cfg.vitePort (fmap convertString host) (fmap convertString proto)
-        S.html $ homePage (pageAssetsFor cfg origin)
+        S.html $ shellPage ok200 "Hello" (pageAssetsFor cfg origin)
 
     S.get (S.regex "^/fonts/(.*)$") $ serveFont fonts
+
+    S.get "/pgp.asc" $ do
+        S.setHeader "Content-Type" "text/plain; charset=utf-8"
+        S.raw pgpKey
 
     S.notFound $
         S.throw NotFound
@@ -241,8 +246,15 @@ staticAsset path fallback staticFiles =
     Map.findWithDefault fallback path staticFiles
 
 
-page :: PageAssets -> Text -> Text -> H.Html -> LazyText.Text
-page assets bodyClass title content =
+shellPage :: Status -> Text -> PageAssets -> LazyText.Text
+shellPage status title assets =
+    page assets bodyClass title (statusCode status)
+    where
+        bodyClass = if statusCode status == 200 then "" else "error"
+
+
+page :: PageAssets -> Text -> Text -> Int -> LazyText.Text
+page assets bodyClass title status =
     renderHtml $ H.docTypeHtml $ do
         H.head $ do
             H.meta ! A.charset "utf-8"
@@ -254,9 +266,10 @@ page assets bodyClass title content =
                 ViteAssets origin -> do
                     H.title $ H.text title
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/@vite/client")
-                    H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/js/main.ts")
+                    H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/assets/js/main.js")
         H.body ! bodyAttrs $ do
-            content
+            H.script ! A.type_ "application/json" ! A.id "flags" $
+                H.text $ "{\"status\":" <> T.pack (show status) <> "}"
             case assets of
                 StaticAssets staticFiles ->
                     H.script "" ! A.src (H.textValue $ staticAsset "static/main.js" "/static/main.js" staticFiles)
@@ -266,76 +279,3 @@ page assets bodyClass title content =
             if bodyClass == ""
                 then mempty
                 else A.class_ (H.textValue bodyClass)
-
-
-notFoundPage :: PageAssets -> LazyText.Text
-notFoundPage assets =
-    page assets "error" "404 Not Found" $ do
-        H.h1 "404 Not Found"
-        H.p "The resource you requested was not found on this server."
-
-
-forbiddenPage :: PageAssets -> LazyText.Text
-forbiddenPage assets =
-    page assets "error" "403 Forbidden" $ do
-        H.h1 "403 Forbidden"
-        H.p "You are not allowed to taste the forbidden fruit."
-
-
-internalServerErrorPage :: PageAssets -> LazyText.Text
-internalServerErrorPage assets =
-    page assets "error" "500 Internal Server Error" $ do
-        H.h1 "500 Internal Server Error"
-        H.p "Something went wrong."
-
-
-homePage :: PageAssets -> LazyText.Text
-homePage assets =
-    page assets "" "Hello" $ do
-        H.h1 "Christian Rocha"
-        H.p $
-            "Christian is an "
-                <> H.em "homme d’affaires"
-                <> " and creative "
-                <> H.em "tour de force"
-                <> " who blurs the lines between business, art, design, and technology. "
-                <> "He believes these disciplines go hand in hand by the nature of the practice."
-        H.p "He has founded two venture-backed companies, built very popular open source software, and created brands with cult-like followings."
-        H.p $
-            "Christian is currently the founder and CEO of "
-                <> (H.a ! A.href "https://charm.sh/" $ "Charm")
-                <> "."
-        H.p "Christian was born in Los Angeles and live and works in New York."
-        H.ul ! A.class_ "contact" $ do
-            H.li $ H.a ! A.href "https://linkedin.com/in/meowgorithm" $ "LinkedIn"
-            H.li $ H.a ! A.href "https://github.com/meowgorithm" $ "GitHub"
-            H.li $ H.a ! A.href "https://x.com/meowgorithm" $ "X"
-        H.p $ H.text $ "Copyright © " <> convertString (toRoman 2025) <> " Christian Rocha"
-
-
--- Helpers
-
--- Convert an integer to Roman numerals.
-toRoman :: Int -> String
-toRoman n = f n numerals
-    where
-        numerals =
-            [ (1000, "M")
-            , (900, "CM")
-            , (500, "D")
-            , (400, "CD")
-            , (100, "C")
-            , (90, "XC")
-            , (50, "L")
-            , (40, "XL")
-            , (10, "X")
-            , (9, "IX")
-            , (5, "V")
-            , (4, "IV")
-            , (1, "I")
-            ]
-        f 0 _ = ""
-        f n' ((value, numeral) : rest)
-            | n' >= value = numeral ++ f (n' - value) ((value, numeral) : rest)
-            | otherwise = f n' rest
-        f _ [] = ""

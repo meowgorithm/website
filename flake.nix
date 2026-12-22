@@ -37,10 +37,37 @@
         fileset = pkgs.lib.fileset.unions paths;
       };
 
+      # Elm package sources from GitHub and a snapshot of the package registry
+      # from Tigris, laid out like Elm's package cache (~/.elm/0.19.3/packages).
+      elmPackage = name: version: hash:
+        pkgs.fetchzip {
+          url = "https://github.com/elm/${name}/archive/${version}.tar.gz";
+          inherit hash;
+        };
+      elmPackages = pkgs.linkFarm "elm-packages" [
+        { name = "0.19.3/packages/registry.dat"; path = pkgs.fetchurl { url = "https://rocha-website-public.t3.tigrisbucket.io/elm/0.19.3/registry.dat"; hash = "sha256-MTkb1VF+lGLXRpNh3m/YHePyxpda80OPTOiNNKgWfbE="; }; }
+        { name = "0.19.3/packages/elm/browser/1.0.2"; path = elmPackage "browser" "1.0.2" "sha256-wEn+dtuv+Vp0Olc8nr+dnCPRS6wxVDqAHvUuCAW3wyA="; }
+        { name = "0.19.3/packages/elm/core/1.0.5"; path = elmPackage "core" "1.0.5" "sha256-dNcLuuyiHQFI5qKoYaxYxDX+t5Oj25J0IbjM5FBcfTw="; }
+        { name = "0.19.3/packages/elm/html/1.0.0"; path = elmPackage "html" "1.0.0" "sha256-iqxHGFI4gJgQa3+6DxdNwPdc7TdgXxsv3fsUJdMxYZY="; }
+        { name = "0.19.3/packages/elm/json/1.1.3"; path = elmPackage "json" "1.1.3" "sha256-n0UqN8c5XPBw2Sd+pMPjXCGL6Nd5GZjnXWIHjr1BqcM="; }
+        { name = "0.19.3/packages/elm/url/1.0.0"; path = elmPackage "url" "1.0.0" "sha256-+iGXYvO1LBuTAHg2pCtcJOR5aQoOgxKFtDLWfyKRUbg="; }
+        { name = "0.19.3/packages/elm/time/1.0.0"; path = elmPackage "time" "1.0.0" "sha256-NOTelLQwkzko/WsNoq1rvoEMHZd+NC8k+Mj9QOEWCnM="; }
+        { name = "0.19.3/packages/elm/virtual-dom/1.0.3"; path = elmPackage "virtual-dom" "1.0.3" "sha256-yfQ16zr7ji63nurnvUpn1iAcM69R/R7JfRsDejT3Xq4="; }
+      ];
+
       static = pkgs.buildNpmPackage {
         name = "static";
-        src = source [./package.json ./package-lock.json ./vite.config.ts ./js ./css];
-        npmDepsHash = "sha256-6U5OSv1NCHAkVvCI0ZwsD9ql/5yhOji9djs9AGmIr7A="; # regenerate with: replace with pkgs.lib.fakeHash and read the hash from the build error
+        src = source [./package.json ./package-lock.json ./vite.config.js ./elm.json ./assets ./frontend];
+        npmDepsHash = "sha256-v+4GshG+An8ZUEEnt+0RtpqTovwFdY6AqWGzxQfYYmg="; # regenerate with: replace with pkgs.lib.fakeHash and read the hash from the build error
+        # The npm `elm` package finds its packages in ELM_HOME, so the build needs
+        # no network. Elm writes lock and docs files there, so it must be a
+        # writable copy rather than the store paths, and the npm build hook runs
+        # preBuild before `npm run build`, so the build sees it.
+        preBuild = ''
+          cp -rL ${elmPackages} elm-home
+          chmod -R u+w elm-home
+          export ELM_HOME="$PWD/elm-home"
+        '';
         installPhase = ''
           mkdir $out
           cp -r static/ $out
@@ -48,7 +75,7 @@
       };
 
       webserver = haskellPackages.callCabal2nix "rocha"
-        (source [./rocha.cabal ./LICENSE ./CHANGELOG.md ./app]) {};
+        (source [./rocha.cabal ./LICENSE ./CHANGELOG.md ./server ./keys/christian-rocha.asc]) {};
     in {
       packages = {
         inherit static webserver;

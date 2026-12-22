@@ -50,7 +50,7 @@ import Web.Scotty.Trans qualified as S
 
 
 {-| The font files the site may serve, as object keys in the bucket and as
-paths under @\/fonts\/@. Keep in sync with @css\/fonts.scss@.
+paths under @\/fonts\/@. Keep in sync with @assets\/css\/fonts.scss@.
 -}
 fontFiles :: [FilePath]
 fontFiles =

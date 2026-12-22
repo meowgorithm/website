@@ -11,7 +11,8 @@ RUN nix flake archive --no-update-lock-file . \
 
 FROM base AS server
 COPY rocha.cabal LICENSE CHANGELOG.md ./
-COPY app/ app/
+COPY server/ server/
+COPY keys/christian-rocha.asc keys/christian-rocha.asc
 RUN --mount=type=secret,id=CACHIX_NETRC,target=/etc/nix/netrc \
     if [ -s /etc/nix/netrc ]; then export NIX_USER_CONF_FILES=/etc/nix/cachix.conf; fi; \
     nix build .#webserver --no-update-lock-file --print-out-paths && \
@@ -29,9 +30,9 @@ RUN set -eu; \
     ln -s "$(readlink -f ./cacert)/etc/ssl/certs/ca-bundle.crt" /rootfs/etc/ssl/certs/ca-bundle.crt
 
 FROM base AS assets
-COPY package.json package-lock.json vite.config.ts ./
-COPY css/ css/
-COPY js/ js/
+COPY package.json package-lock.json vite.config.js elm.json ./
+COPY assets/ assets/
+COPY frontend/ frontend/
 RUN --mount=type=secret,id=CACHIX_NETRC,target=/etc/nix/netrc \
     if [ -s /etc/nix/netrc ]; then export NIX_USER_CONF_FILES=/etc/nix/cachix.conf; fi; \
     nix build .#static --no-update-lock-file --print-out-paths
