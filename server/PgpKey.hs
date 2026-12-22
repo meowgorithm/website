@@ -11,8 +11,9 @@ import Language.Haskell.TH.Syntax (addDependentFile, lift, qRunIO)
 -- to the package root, which is the working directory for both cabal and
 -- the Nix build.
 pgpKey :: ByteString
-pgpKey = $(do
+pgpKey = $(
     let path = "keys/christian-rocha.asc"
-    addDependentFile path
-    bytes <- qRunIO (LBS.readFile path)
-    lift bytes)
+    in  addDependentFile path
+            >> qRunIO (LBS.readFile path)
+            >>= lift
+    )

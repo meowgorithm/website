@@ -183,9 +183,9 @@ webserver cfg originRef fonts = do
 
     S.get (S.regex "^/fonts/(.*)$") $ serveFont fonts
 
-    S.get "/pgp.asc" $ do
+    S.get "/pgp.asc" $
         S.setHeader "Content-Type" "text/plain; charset=utf-8"
-        S.raw pgpKey
+            >> S.raw pgpKey
 
     S.notFound $
         S.throw NotFound
