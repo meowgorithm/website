@@ -4,12 +4,11 @@
 
 :root {
   font-size: 22px;
-  --sectraDisplay: "Sectra Display Web", serif;
-  --linearSans: "Linear Sans Web", sans-serif;
+  --pantheon: "GT Pantheon", Georgia, serif;
 }
 
 body {
-  font: 0.9rem/120% var(--linearSans);
+  font: 0.9rem/120% var(--pantheon);
   padding: 3rem 4rem;
   color: #e4e5e1;
   background-color: #262626;
@@ -27,7 +26,7 @@ p {
 }
 h1 + p,
 p + p {
-  font: 2.15rem/108% var(--sectraDisplay);
+  font: 2.15rem/108% var(--pantheon);
 }
 .contact li {
   display: inline;
@@ -43,10 +42,10 @@ footer {
 }
 
 body.error h1 {
-  font: 800 6rem/100% var(--sectraDisplay);
+  font: 800 6rem/100% var(--pantheon);
   letter-spacing: -0.025em;
   margin-bottom: 2rem;
 }
 body.error p {
-  font: 1.2rem/100% var(--linearSans);
+  font: 1.2rem/100% var(--pantheon);
 }

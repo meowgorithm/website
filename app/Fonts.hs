@@ -54,21 +54,7 @@ paths under @\/fonts\/@. Keep in sync with @css\/fonts.scss@.
 -}
 fontFiles :: [FilePath]
 fontFiles =
-    [ "sectra/GT-Sectra-Display-Medium.woff2"
-    , "sectra/GT-Sectra-Display-Medium.woff"
-    , "sectra/GT-Sectra-Display-Medium.ttf"
-    , "sectra/GT-Sectra-Display-Medium-Italic.woff2"
-    , "sectra/GT-Sectra-Display-Medium-Italic.woff"
-    , "sectra/GT-Sectra-Display-Medium-Italic.ttf"
-    , "linear-sans/linearsans-regular-webfont.woff2"
-    , "linear-sans/linearsans-regular-webfont.woff"
-    , "linear-sans/linearsans-italic-webfont.woff2"
-    , "linear-sans/linearsans-italic-webfont.woff"
-    , "linear-sans/linearsans-bold-webfont.woff2"
-    , "linear-sans/linearsans-bold-webfont.woff"
-    , "linear-sans/linearsans-bold-italic-webfont.woff2"
-    , "linear-sans/linearsans-bold-italic-webfont.woff"
-    , "gt-pantheon/GT-Pantheon-VF.woff2"
+    [ "gt-pantheon/GT-Pantheon-VF.woff2"
     , "gt-pantheon/GT-Pantheon-Italic-VF.woff2"
     , "jetbrains-mono/JetBrainsMono-VF.woff2"
     , "jetbrains-mono/JetBrainsMono-Italic-VF.woff2"
