@@ -39,9 +39,10 @@ def check(port):
                 raise
             time.sleep(0.25)
 
-    if "<h1>Christian Rocha</h1>" not in home:
-        raise AssertionError("Missing homepage heading")
+    if 'id="flags">{"status":200}' not in home:
+        raise AssertionError("Missing homepage shell flags")
 
+    js = b""
     for attr, ext, types in [
         ("href", "css", ("text/css",)),
         ("src", "js", ("text/javascript", "application/javascript")),
@@ -54,10 +55,19 @@ def check(port):
         # The JS entry point currently imports only CSS, so empty JS is valid.
         if (ext == "css" and not data) or hashlib.sha256(data).hexdigest()[:7] != expected_hash:
             raise AssertionError(f"Invalid asset content for {path}")
+        if ext == "js":
+            js = data
+
+    if b"Christian Rocha" not in js or b"MMXXV" not in js:
+        raise AssertionError("Missing rendered homepage content in JS bundle")
 
     missing = fetch(port, "/missing-smoke-check", 404, "text/html")
-    if b"<h1>404 Not Found</h1>" not in missing:
-        raise AssertionError("Missing custom 404 page")
+    if b'id="flags">{"status":404}' not in missing or b'<body class="error">' not in missing:
+        raise AssertionError("Missing custom 404 shell")
+    if b"404 Not Found" not in js:
+        raise AssertionError("Missing 404 content in JS bundle")
+
+    fetch(port, "/pgp.asc", 200, "text/plain")
 
 
 def main(image):
