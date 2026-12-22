@@ -24,7 +24,7 @@ import Network.Wai.Middleware.Static qualified as Static
 import Static (hashFiles)
 import System.Environment.MrEnv (envAsBool, envAsInt)
 import System.IO (Handle)
-import System.Process (ProcessHandle, createProcess, proc)
+import System.Process (ProcessHandle, callProcess, createProcess, proc)
 import Text.Blaze.Html.Renderer.Text (renderHtml)
 import Text.Blaze.Html5 ((!))
 import Text.Blaze.Html5 qualified as H
@@ -50,10 +50,9 @@ main = do
 
 -- | In debug mode (aka dev mode), also run the frontenv dev server.
 buildFrontend :: IO (Maybe Handle, Maybe Handle, Maybe Handle, ProcessHandle)
-buildFrontend =
-    npm "install" >> npm "start"
-    where
-        npm arg = createProcess $ proc "npm" [arg]
+buildFrontend = do
+    callProcess "npm" ["install"]
+    createProcess $ proc "npm" ["start"]
 
 
 -- Config
