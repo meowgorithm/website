@@ -76,6 +76,26 @@
 
       devShells.default = haskellPackages.shellFor {
         packages = p: [];
+        # The server's Hackage dependencies, so cabal finds them already built.
+        extraDependencies = p: { libraryHaskellDepends = with p; [
+          async
+          blaze-html
+          conduit
+          crypton
+          http-client
+          http-types
+          mr-env
+          scotty
+          string-conversions
+          wai-extra
+          wai-middleware-static
+          warp
+        ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+          # minio-hs is left out on Darwin: its dependency crypton-x509-system
+          # does not build from nixpkgs there, so cabal builds it and its TLS
+          # dependencies into the Cabal store instead.
+          minio-hs
+        ]; };
         buildInputs = with pkgs; [
           haskellPackages.blaze-from-html
           cabal-install
