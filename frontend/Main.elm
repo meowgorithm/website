@@ -202,7 +202,7 @@ homePage model =
         , a [ href "https://charm.sh/" ] [ text "Charm" ]
         , text "."
         ]
-    , p [] [ text "Christian was born in Los Angeles and live and works in New York." ]
+    , p [] [ text "Christian was born in Los Angeles and lives and works in New York." ]
     , footer []
         [ ul [ class "contact" ]
             [ li [] [ a [ href "https://linkedin.com/in/meowgorithm" ] [ text "LinkedIn" ] ]

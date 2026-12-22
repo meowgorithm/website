@@ -8,6 +8,10 @@
   --mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
 body {
   font: 0.9rem/120% var(--pantheon);
   font-variation-settings: "opsz" 18;
@@ -70,12 +74,13 @@ footer {
 @media (max-width: 40rem) {
   h1 + p,
   p + p {
-    font-size: 1.9rem;
+    font-size: 1.6rem;
   }
 
   body {
-    padding-left: 2rem;
-    padding-right: 2rem;
+    padding-top: 9rem;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
   }
   .fingerprint-half {
     display: block;
