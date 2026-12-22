@@ -157,7 +157,7 @@ view : Model -> Browser.Document Msg
 view model =
     case model.route of
         Home ->
-            { title = "Hello", body = homePage model }
+            { title = "Christian Rocha", body = homePage model }
 
         NotFound ->
             { title = "404 Not Found"

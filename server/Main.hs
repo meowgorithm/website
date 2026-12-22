@@ -179,7 +179,7 @@ webserver cfg originRef fonts = do
         host <- S.header "Host"
         proto <- S.header "X-Forwarded-Proto"
         let origin = viteOrigin cfg.vitePort (fmap convertString host) (fmap convertString proto)
-        S.html $ shellPage ok200 "Hello" (pageAssetsFor cfg origin)
+        S.html $ shellPage ok200 "Christian Rocha" (pageAssetsFor cfg origin)
 
     S.get (S.regex "^/fonts/(.*)$") $ serveFont fonts
 
