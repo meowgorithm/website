@@ -21,14 +21,21 @@
       pkgs = nixpkgs.legacyPackages.${system};
 
       haskellPackages = pkgs.haskell.packages.${ghcVersion}.override {
-        overrides = self: super: {
-          scotty = pkgs.haskell.lib.dontCheck (self.callHackage "scotty" "0.30" {});
+        overrides = _: super: {
+          # The locked package set already has 0.30. Avoid running cabal2nix for it.
+          scotty = pkgs.haskell.lib.dontCheck super.scotty_0_30;
         };
+      };
+
+      # Use the same source trees in a full checkout and the two Fly build stages.
+      source = paths: pkgs.lib.fileset.toSource {
+        root = ./.;
+        fileset = pkgs.lib.fileset.unions paths;
       };
 
       static = pkgs.buildNpmPackage {
         name = "static";
-        src = ./.;
+        src = source [./package.json ./package-lock.json ./vite.config.ts ./js ./css];
         npmDepsHash = "sha256-6U5OSv1NCHAkVvCI0ZwsD9ql/5yhOji9djs9AGmIr7A="; # regenerate with: replace with pkgs.lib.fakeHash and read the hash from the build error
         installPhase = ''
           mkdir $out
@@ -36,10 +43,19 @@
         '';
       };
 
-      webserver = haskellPackages.callCabal2nix "rocha" ./. {};
+      webserver = haskellPackages.callCabal2nix "rocha"
+        (source [./rocha.cabal ./LICENSE ./CHANGELOG.md ./app]) {};
     in {
       packages = {
-        static = static;
+        inherit static webserver;
+
+        # The executable alone doesn't retain the libraries used to compile it.
+        cache = pkgs.linkFarmFromDrvs "website-cache" ([
+          webserver
+          static
+          static.npmDeps
+        ] ++ pkgs.haskell.lib.getHaskellBuildInputs webserver);
+
         default = let
           name = "website";
         in

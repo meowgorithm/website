@@ -36,15 +36,17 @@ nix build          # produces a derivation with the binary + static assets
 docker build .     # multi-stage: static Haskell binary (Alpine) + Vite assets
 ```
 
+Fly uses `Dockerfile.fly` and the flake's separate `.#webserver` and `.#static` packages. See `DEPLOY.md` for the read-only build secret and deployment commands. Running `./cache` publishes artifacts to the private Cachix cache and requires a separate write token.
+
 ## Gotchas
 
 - **`static/` is generated and gitignored.** Vite outputs `static/main.css` and `static/main.js` there (unhashed filenames configured in `vite.config.ts`, because the server does its own hashing, see below). Don't commit it; don't expect it to exist after a fresh clone — run `npm run build` first.
 - **GHC version is pinned to 9.10.3** via `Dockerfile` (`haskell:9.10.3`), `flake.nix` (`ghc9103` from locked nixpkgs-unstable, since stable branches don't ship 9.10.3), and `cabal.project.freeze` (which pins `base ==4.20.2.0`). Mismatched GHCs make cabal fail to resolve dependencies (freeze conflicts) and HLS cradles error out. Keep all three in sync; regenerate the freeze file (`cabal freeze`) rather than hand-editing it. `cabal.project` also pins a Hackage `index-state` for reproducible resolution. GHC >= 9.10 requires `ghc-options: -threaded` on the executable (Warp's timer manager errors otherwise at request time).
 - **Cache busting via content hashes**: on startup (non-debug mode), `app/Static.hs` SHA256-hashes `static/main.css` and `static/main.js` (7-char hash) and writes copies like `static/main.abc1234.css`. The `page` template in `Main.hs` looks up hashed names from a `Map FilePath Text` (original path → hashed path), falling back to `/static/main.css` when the map is empty (debug mode / error pages). If you add new hashed assets, add them to `staticFilesSources` in `runWebserver` and look them up in `page`.
-- **No tests exist.** There is no test-suite in `rocha.cabal` and no frontend test setup. Don't look for one; don't invent one without asking.
+- **Production smoke check.** Run `python3 test/smoke.py rocha-website:production` against the local Docker image with Python 3.11+. There is no Cabal test suite or frontend test setup. Ask before adding one.
 - **`CHANGELOG.md` is a stale template** (leftover from a differently-named project). Version in the cabal file is `0.1.0.0` and unused.
 - **`nix build` uses `buildNpmPackage` with a pinned `npmDepsHash`** in `flake.nix`. If you change `package.json`/`package-lock.json`, you must update that hash (replace with a fake hash to get the correct one from the build error).
-- **Flake builds only see git-tracked files.** `src = ./.` in a flake copies tracked files only, so new build inputs (like `vite.config.ts`) must be `git add`ed before `nix build` can use them.
+- **Flake builds only see git-tracked files.** Stage new build inputs and keep the filesets in `flake.nix` in sync with the corresponding `COPY` lines in `Dockerfile.fly`.
 
 ## Code conventions
 

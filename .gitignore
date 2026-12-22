@@ -1,6 +1,7 @@
 **/.direnv/**
 /dist-newstyle/*
 /result
+/result-cache
 /bin/*
 **/node_modules/**
 /static/*

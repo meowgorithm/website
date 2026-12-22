@@ -1,0 +1,46 @@
+name: Populate Cachix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - flake.nix
+      - flake.lock
+      - rocha.cabal
+      - package.json
+      - package-lock.json
+      - cache
+      - .github/workflows/cache.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rocha-website-cachix
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.ref == 'refs/heads/master' && !github.event.deleted &&
+      (github.event_name == 'workflow_dispatch' || vars.CACHIX_WARM_ON_PUSH == 'true')
+    environment: haskell-cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: rocha-website
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+      - name: Publish only the selected closure
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          : "${CACHIX_AUTH_TOKEN:?Set the write token in the haskell-cache environment}"
+          ./cache

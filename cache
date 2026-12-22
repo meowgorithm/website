@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 
-# Cache build dependencies
-nix build
-nix path-info -r --json .# |
-	jq -r '.[].deriver' |
-	grep -v -e "-rocha-.*\.drv" |
-	grep -v -e "-website\.drv" |
-	cachix push meowgorithm
+set -euo pipefail
+
+# Keep the Fly outputs and build dependencies rooted until the upload finishes.
+nix build .#packages.x86_64-linux.cache --no-update-lock-file --out-link result-cache
+nix-store --query --references ./result-cache
+cachix push rocha-website ./result-cache
