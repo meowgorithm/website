@@ -16,6 +16,7 @@ import Data.Map qualified as Map
 import Data.String.Conversions (convertString)
 import Data.Text (Text)
 import Data.Text.Lazy qualified as LazyText
+import Fonts (FontCache, loadFonts, serveFont)
 import Log (exitWithErrorMessage, logInfo, printLnToStderr)
 import Network.HTTP.Types (forbidden403, internalServerError500, notFound404)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
@@ -38,12 +39,13 @@ import Prelude hiding (readFile, writeFile)
 main :: IO ()
 main = do
     cfg <- getConfig "ROCHA_"
+    fonts <- loadFonts "ROCHA_"
     printLnToStderr $ show cfg
     logInfo $ "Running webserver on port " ++ show cfg.port
     _ <-
         runConcurrently $
             (,,)
-                <$> Concurrently (runWebserver cfg)
+                <$> Concurrently (runWebserver cfg fonts)
                 <*> Concurrently (when cfg.debug $ void buildFrontend)
     return ()
 
@@ -108,8 +110,8 @@ handleException = S.Handler $ \case
     Error _ -> S.status internalServerError500 >> S.html internalServerErrorPage
 
 
-runWebserver :: Config -> IO ()
-runWebserver cfg =
+runWebserver :: Config -> FontCache -> IO ()
+runWebserver cfg fonts =
     hashFiles staticFileInput >>= \case
         Left err ->
             -- Couldn't get hashed files. Exit fatally.
@@ -120,7 +122,7 @@ runWebserver cfg =
                 staticFiles :: Map.Map FilePath Text
                 staticFiles = Map.map convertString hashedFiles
             in
-                S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles})
+                S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} fonts)
     where
         -- In prod mode, also hash the generated CSS and JS files for
         -- cache-busting reasons.
@@ -141,14 +143,16 @@ runWebserver cfg =
                 }
 
 
-webserver :: Config -> S.ScottyT IO ()
-webserver cfg = do
+webserver :: Config -> FontCache -> S.ScottyT IO ()
+webserver cfg fonts = do
     S.middleware (if cfg.debug then logStdoutDev else logStdout)
     S.middleware Static.static
     S.defaultHandler handleException
 
     S.get "/" $ do
         S.html $ homePage cfg.staticFiles
+
+    S.get (S.regex "^/fonts/(.*)$") $ serveFont fonts
 
     S.notFound $
         S.throw NotFound

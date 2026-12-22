@@ -1,7 +1,6 @@
-$bucketUrl: "https://static.rocha.is/fonts/";
-$tigrisUrl: "https://fonts.christianrocha.com/";
+$fontsUrl: "/fonts/";
 
-$sectraPath: $bucketUrl + "sectra/";
+$sectraPath: $fontsUrl + "sectra/";
 
 @font-face {
   font-family: "Sectra Display Web";
@@ -22,7 +21,7 @@ $sectraPath: $bucketUrl + "sectra/";
     url($sectraPath + "GT-Sectra-Display-Medium-Italic.ttf") format("truetype");
 }
 
-$linearPath: $bucketUrl + "linear-sans/";
+$linearPath: $fontsUrl + "linear-sans/";
 
 @font-face {
   font-family: "Linear Sans Web";
@@ -58,7 +57,7 @@ $linearPath: $bucketUrl + "linear-sans/";
     url($linearPath + "linearsans-bold-italic-webfont.woff") format("woff");
 }
 
-$pantheonPath: $tigrisUrl + "gt-pantheon/";
+$pantheonPath: $fontsUrl + "gt-pantheon/";
 
 @font-face {
   font-family: "GT Pantheon";
@@ -76,7 +75,7 @@ $pantheonPath: $tigrisUrl + "gt-pantheon/";
   src: url($pantheonPath + "GT-Pantheon-Italic-VF.woff2") format("woff2");
 }
 
-$jetBrainsMonoPath: $tigrisUrl + "jetbrains-mono/";
+$jetBrainsMonoPath: $fontsUrl + "jetbrains-mono/";
 
 @font-face {
   font-family: "JetBrains Mono";

@@ -31,6 +31,9 @@ ROCHA_DEBUG=true cabal run webserver
 ```
 `ROCHA_DEBUG=true` makes `main` spawn `npm install && npm start` (Vite watch build) concurrently with the server, so CSS/JS rebuild automatically. Config is env vars with the `ROCHA_` prefix (`ROCHA_PORT`, default 8000; `ROCHA_DEBUG`, default false).
 
+### Fonts
+At startup the server fetches the site's fonts from the private Tigris bucket and serves them same-origin under `/fonts/*` (`app/Fonts.hs`, allowlist kept in sync with `css/fonts.scss`). Config: `ROCHA_FONTS_BUCKET` (default `rocha-fonts`) and `ROCHA_FONTS_ENDPOINT` (default `https://fly.storage.tigris.dev`). Credentials come from `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`: a read-only Tigris key for the `rocha-fonts` bucket, set as Fly secrets (`fly secrets set ...`, see `DEPLOY.md`). Without them `/fonts/*` returns 404 and the CSS falls back to system fonts. No credentials or font files belong in the repo; the bucket is the only source.
+
 ### Production build
 ```sh
 nix build          # produces a derivation with the binary + static assets

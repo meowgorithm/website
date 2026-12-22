@@ -61,13 +61,30 @@ curl -fsS https://rocha-website.fly.dev/
 
 Fly passes the netrc entry to BuildKit as a secret. Only the two Nix builds
 mount it, at `/etc/nix/netrc`. The Dockerfile adds the cache URL and public
-signing key alongside the official Nix cache. No Fly runtime secret is needed.
+signing key alongside the official Nix cache. The only Fly runtime secrets
+are the font credentials (see [Fonts](#fonts)).
 Fly's CLI takes the expanded secret on its command line, so use a trusted
 machine or isolated CI runner.
 
 `--ha=false` starts a new app with one Machine. It can stop when idle.
 For faster first requests after a quiet period, set `min_machines_running = 1`
 in `fly.toml`. Check `fly logs` for startup errors.
+
+## Fonts
+
+At startup the server fetches the site's fonts from the private Tigris
+bucket `rocha-fonts` and serves them same-origin under `/fonts/*`. Set a
+**read-only** Tigris access key for that bucket as Fly secrets:
+
+```sh
+fly secrets set AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
+```
+
+Optional overrides: `ROCHA_FONTS_BUCKET` (default `rocha-fonts`) and
+`ROCHA_FONTS_ENDPOINT` (default `https://fly.storage.tigris.dev`). Without
+the credentials `/fonts/*` returns 404 and the CSS falls back to system
+fonts, so the site still works. No credentials or font files belong in the
+repo; the bucket is the only source of the font files.
 
 ## Populate Cachix
 
