@@ -1,6 +1,6 @@
 # Deploy rocha-website to Fly.io
 
-The Fly app runs in `ewr` (New Jersey). Fly redirects HTTP to HTTPS and
+The Fly app runs in `iad` (Ashburn, Virginia). Fly redirects HTTP to HTTPS and
 checks `GET /` on port 8000. The server runs as a non-root user and writes
 hashed assets under `/app/static` at startup. It needs no volume.
 

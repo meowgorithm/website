@@ -1,5 +1,5 @@
 app = "rocha-website"
-primary_region = "ewr"
+primary_region = "iad"
 
 [build]
   dockerfile = "Dockerfile.fly"
