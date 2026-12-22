@@ -89,19 +89,32 @@ Only run this script for trusted revisions. Fly never publishes to Cachix.
 
 ## Check the image locally
 
-Run the same smoke check as CI with Docker and Python 3.11 or later.
-With the **read-only** token set in the deployment shell, run
+Local builds, CI and Fly use the same `Dockerfile`. The default build uses
+the public Nix cache and needs no credentials.
+
+```sh
+docker build --platform linux/amd64 -t rocha-website:production .
+```
+
+For the private cache, set the **read-only** token in the deployment shell
+and use this build command instead.
 
 ```sh
 CACHIX_NETRC="machine rocha-website.cachix.org password ${CACHIX_AUTH_TOKEN:?Set a Cachix read token}" \
   docker buildx build --platform linux/amd64 --progress=plain --load \
-  --secret id=CACHIX_NETRC,env=CACHIX_NETRC -f Dockerfile.fly -t rocha-fly .
-python3 test/smoke.py rocha-fly
-docker run --rm --platform linux/amd64 -p 127.0.0.1:3000:8000 rocha-fly
+  --secret id=CACHIX_NETRC,env=CACHIX_NETRC -t rocha-website:production .
+```
+
+After either build, run the CI smoke check with Python 3.11 or later,
+then start the site locally.
+
+```sh
+python3 test/smoke.py rocha-website:production
+docker run --rm --platform linux/amd64 -p 127.0.0.1:3000:8000 rocha-website:production
 ```
 
 Open http://localhost:3000/ and check that the stylesheet and script load.
-The Fly Dockerfile builds `.#webserver` and `.#static` independently. A CSS
+The Dockerfile builds `.#webserver` and `.#static` independently. A CSS
 edit should leave the server stage reusable, and a Haskell edit should
 leave the assets stage reusable.
 

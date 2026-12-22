@@ -1,52 +1,44 @@
-FROM debian:bookworm-slim AS server-builder
-ENV LANG=C.UTF-8
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential ca-certificates curl libffi-dev libgmp-dev libnuma-dev \
-    libncurses-dev pkg-config xz-utils zlib1g-dev
+FROM nixos/nix:2.28.5 AS base
+WORKDIR /src
+COPY flake.nix flake.lock ./
+ENV NIX_CONFIG="experimental-features = nix-command flakes"
+# Keep locked flake inputs in the builder even when either source tree changes.
+RUN nix flake archive --no-update-lock-file . \
+    && printf '%s\n' \
+        'extra-substituters = https://rocha-website.cachix.org' \
+        'extra-trusted-public-keys = rocha-website.cachix.org-1:c08zd9XKVXv0MC3Rx0C1DLfrXvZFrg1Ml83149HWXxM=' \
+        > /etc/nix/cachix.conf
 
-# Verify the upstream releases against GHC and cabal-install SHA256SUMS.
-ARG GHC_VERSION=9.14.2
-ARG CABAL_VERSION=3.18.2.0
-RUN set -eu; \
-    arch=$(uname -m); \
-    case "$arch" in \
-        x86_64) \
-            ghc_sha=af49b76128d1745c9c279fb2f1bbc8ee09aed4750713f7614a3e228171b9eda7; \
-            cabal_sha=b4f4c83135da77cfc18ccd6056398ca714a2dad86d5f635621ffdda8f9afe587 ;; \
-        aarch64) \
-            ghc_sha=3560380ba4fc300ecdbf7b8dfc3b7eac8db9c46bd327e939779b72fdc87efdcb; \
-            cabal_sha=e4d940131ab0b78943a4b5ce64a9ef5acc452ea849df197787eaeecb1c3bf276 ;; \
-        *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSL --retry 3 "https://downloads.haskell.org/~ghc/$GHC_VERSION/ghc-$GHC_VERSION-$arch-deb12-linux.tar.xz" -o ghc.tar.xz; \
-    curl -fsSL --retry 3 "https://downloads.haskell.org/~cabal/cabal-install-$CABAL_VERSION/cabal-install-$CABAL_VERSION-$arch-linux-unknown.tar.xz" -o cabal.tar.xz; \
-    echo "$ghc_sha  ghc.tar.xz" | sha256sum -c -; \
-    echo "$cabal_sha  cabal.tar.xz" | sha256sum -c -; \
-    tar -xf cabal.tar.xz -C /usr/local/bin cabal; \
-    mkdir /tmp/ghc; \
-    tar -xf ghc.tar.xz -C /tmp/ghc --strip-components=1; \
-    (cd /tmp/ghc && ./configure --prefix=/usr/local && make install); \
-    rm -rf /tmp/ghc ghc.tar.xz cabal.tar.xz
-
-WORKDIR /usr/src/app
-COPY cabal.project cabal.project.freeze rocha.cabal LICENSE CHANGELOG.md ./
-RUN cabal update && cabal build --only-dependencies --enable-executable-static
+FROM base AS server
+COPY rocha.cabal LICENSE CHANGELOG.md ./
 COPY app/ app/
-RUN cabal build --enable-executable-static && cp "$(cabal list-bin exe:webserver)" /webserver
+RUN --mount=type=secret,id=CACHIX_NETRC,target=/etc/nix/netrc \
+    if [ -s /etc/nix/netrc ]; then export NIX_USER_CONF_FILES=/etc/nix/cachix.conf; fi; \
+    nix build .#webserver --no-update-lock-file --print-out-paths
 
+# Preserve the absolute paths used by the ELF loader and shared libraries.
+RUN set -eu; \
+    test -x result/bin/webserver; \
+    mkdir -p /rootfs/nix/store; \
+    nix-store --query --requisites ./result > /closure; \
+    xargs cp -a -t /rootfs/nix/store < /closure; \
+    ln -s "$(readlink -f result)/bin/webserver" /rootfs/webserver
 
-FROM node:22-alpine AS asset-builder
-WORKDIR /usr/src/app
-COPY package.json .
-COPY package-lock.json .
-RUN npm ci
-COPY . .
-RUN npm run build
-RUN cp -r static /static
+FROM base AS assets
+COPY package.json package-lock.json vite.config.ts ./
+COPY css/ css/
+COPY js/ js/
+RUN --mount=type=secret,id=CACHIX_NETRC,target=/etc/nix/netrc \
+    if [ -s /etc/nix/netrc ]; then export NIX_USER_CONF_FILES=/etc/nix/cachix.conf; fi; \
+    nix build .#static --no-update-lock-file --print-out-paths
+# The server creates content-hashed copies at startup.
+RUN mkdir -p /app && cp -r result/static /app/static \
+    && chmod u+w /app/static && chown 10001:10001 /app/static
 
-
-FROM alpine:3.21
-COPY --from=server-builder /webserver /app/webserver
-COPY --from=asset-builder /static /app/static
+FROM scratch
+COPY --from=server /rootfs/ /
+COPY --from=assets /app/ /app/
 WORKDIR /app
-CMD ["/app/webserver"]
+USER 10001:10001
+EXPOSE 8000
+CMD ["/webserver"]

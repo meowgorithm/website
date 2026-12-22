@@ -2,7 +2,7 @@ app = "rocha-website"
 primary_region = "iad"
 
 [build]
-  dockerfile = "Dockerfile.fly"
+  dockerfile = "Dockerfile"
 
 [env]
   ROCHA_PORT = "8000"

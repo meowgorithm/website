@@ -25,7 +25,7 @@ runs:
         CACHE_SCOPE: ${{ inputs.cachix-read-token && 'rocha-production-amd64' || 'rocha-public-amd64' }}
       with:
         context: .
-        file: Dockerfile.fly
+        file: Dockerfile
         platforms: linux/amd64
         tags: rocha-website:production
         load: true

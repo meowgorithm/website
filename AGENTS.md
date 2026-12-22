@@ -34,21 +34,21 @@ ROCHA_DEBUG=true cabal run webserver
 ### Production build
 ```sh
 nix build          # produces a derivation with the binary + static assets
-docker build .     # multi-stage: static Haskell binary (Alpine) + Vite assets
+docker build -t rocha-website:production .  # build the production image with Nix
 ```
 
-Fly uses `Dockerfile.fly` and the flake's separate `.#webserver` and `.#static` packages. See `DEPLOY.md` for the read-only build secret and deployment commands. Running `./cache` publishes artifacts to the private Cachix cache and requires a separate write token.
+Local Docker builds, CI and Fly use the same `Dockerfile`. It builds the flake's `.#webserver` and `.#static` packages separately. See `DEPLOY.md` for the optional read-only build secret and deployment commands. Running `./cache` publishes artifacts to the private Cachix cache and requires a separate write token.
 
 ## Gotchas
 
 - **`static/` is generated and gitignored.** Vite outputs `static/main.css` and `static/main.js` there (unhashed filenames configured in `vite.config.ts`, because the server does its own hashing, see below). Don't commit it; don't expect it to exist after a fresh clone — run `npm run build` first.
-- **Keep GHC 9.14.2 and cabal-install 3.18.2.0 in sync** across `flake.nix` and `Dockerfile`. Verify upstream checksums when updating the binaries. GHC supplies `base ==4.22.1.0` and its own Cabal library. Keep `-threaded` for Warp's timer manager.
-- **Cabal and Fly resolve libraries separately.** Cabal uses the Hackage `index-state` in `cabal.project`. To refresh dependencies, move the old freeze file aside and run `cabal freeze` with the pinned compiler. Recheck the scoped `http-api-data` exception when upgrading Scotty. Fly uses the Nixpkgs revision in `flake.lock`. Verify both `cabal build` and `nix build`.
+- **The flake selects GHC 9.14.2** for the dev shell and Docker builds. The dev shell includes cabal-install 3.18.2.0. GHC supplies `base ==4.22.1.0` and its own Cabal library. Keep `-threaded` for Warp's timer manager.
+- **Cabal and Nix resolve libraries separately.** Cabal uses the Hackage `index-state` in `cabal.project`. To refresh dependencies, move the old freeze file aside and run `cabal freeze` with the pinned compiler. Recheck the scoped `http-api-data` exception when upgrading Scotty. Nix uses the Nixpkgs revision in `flake.lock`. Verify both `cabal build` and `nix build`.
 - **Cache busting via content hashes**: on startup (non-debug mode), `app/Static.hs` SHA256-hashes `static/main.css` and `static/main.js` (7-char hash) and writes copies like `static/main.abc1234.css`. The `page` template in `Main.hs` looks up hashed names from a `Map FilePath Text` (original path → hashed path), falling back to `/static/main.css` when the map is empty (debug mode / error pages). If you add new hashed assets, add them to `staticFilesSources` in `runWebserver` and look them up in `page`.
 - **Production smoke check.** Run `python3 test/smoke.py rocha-website:production` against the local Docker image with Python 3.11+. There is no Cabal test suite or frontend test setup. Ask before adding one.
 - **`CHANGELOG.md` is a stale template** (leftover from a differently-named project). Version in the cabal file is `0.1.0.0` and unused.
 - **`nix build` uses `buildNpmPackage` with a pinned `npmDepsHash`** in `flake.nix`. If you change `package.json`/`package-lock.json`, you must update that hash (replace with a fake hash to get the correct one from the build error).
-- **Flake builds only see git-tracked files.** Stage new build inputs and keep the filesets in `flake.nix` in sync with the corresponding `COPY` lines in `Dockerfile.fly`.
+- **Flake builds only see git-tracked files.** Stage new build inputs and keep the filesets in `flake.nix` in sync with the corresponding `COPY` lines in `Dockerfile`.
 
 ## Code conventions
 
