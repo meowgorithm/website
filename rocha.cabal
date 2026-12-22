@@ -94,6 +94,7 @@ executable webserver
     , string-conversions
     , text
     , transformers
+    , wai
     , wai-extra
     , wai-middleware-static
     , warp

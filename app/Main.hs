@@ -11,21 +11,25 @@ module Main where
 import Control.Concurrent.Async (Concurrently (..))
 import Control.Exception (Exception)
 import Control.Monad (void, when)
-import Control.Monad.IO.Class (MonadIO)
+import Control.Monad.IO.Class (liftIO)
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Map qualified as Map
 import Data.String.Conversions (convertString)
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Text.Lazy qualified as LazyText
 import Fonts (FontCache, loadFonts, serveFont)
 import Log (exitWithErrorMessage, logInfo, printLnToStderr)
 import Network.HTTP.Types (forbidden403, internalServerError500, notFound404)
+import Network.Wai (Middleware, requestHeaders)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
 import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
 import Network.Wai.Middleware.Static qualified as Static
 import Static (hashFiles)
+import System.Environment (getEnvironment)
 import System.Environment.MrEnv (envAsBool, envAsInt)
 import System.IO (Handle)
-import System.Process (ProcessHandle, callProcess, createProcess, proc)
+import System.Process (ProcessHandle, callProcess, createProcess, env, proc)
 import Text.Blaze.Html.Renderer.Text (renderHtml)
 import Text.Blaze.Html5 ((!))
 import Text.Blaze.Html5 qualified as H
@@ -46,15 +50,24 @@ main = do
         runConcurrently $
             (,,)
                 <$> Concurrently (runWebserver cfg fonts)
-                <*> Concurrently (when cfg.debug $ void buildFrontend)
+                <*> Concurrently (when cfg.debug $ void $ buildFrontend cfg)
     return ()
 
 
--- | In debug mode (aka dev mode), also run the frontenv dev server.
-buildFrontend :: IO (Maybe Handle, Maybe Handle, Maybe Handle, ProcessHandle)
-buildFrontend = do
+-- | In debug mode (aka dev mode), also run the frontend dev server.
+buildFrontend :: Config -> IO (Maybe Handle, Maybe Handle, Maybe Handle, ProcessHandle)
+buildFrontend cfg = do
     callProcess "npm" ["install"]
-    createProcess $ proc "npm" ["start"]
+    environment <- getEnvironment
+    createProcess $
+        (proc "npm" ["run", "dev"])
+            { env = Just (setEnvVar "ROCHA_VITE_PORT" (show cfg.vitePort) environment)
+            }
+
+
+setEnvVar :: String -> String -> [(String, String)] -> [(String, String)]
+setEnvVar name value environment =
+    (name, value) : filter ((/= name) . fst) environment
 
 
 -- Config
@@ -64,6 +77,7 @@ type StaticFiles = Map.Map FilePath Text
 
 data Config = Config
     { port :: Int
+    , vitePort :: Int
     , debug :: Bool
     , staticDir :: Text
     , staticFilesSources :: [Text]
@@ -72,9 +86,11 @@ data Config = Config
 
 
 instance Show Config where
-    show (Config port debug staticDir _ _) =
+    show (Config port vitePort debug staticDir _ _) =
         "\nConfig:\n  port: "
             <> show port
+            <> "\n  vitePort: "
+            <> show vitePort
             <> "\n  debug: "
             <> show debug
             <> "\n  staticDir: "
@@ -86,6 +102,7 @@ getConfig :: String -> IO Config
 getConfig prefix =
     Config
         <$> envAsInt (prefix <> "PORT") 8000
+        <*> envAsInt (prefix <> "VITE_PORT") 5173
         <*> envAsBool (prefix <> "DEBUG") False
         <*> pure "static"
         <*> pure []
@@ -103,11 +120,17 @@ data Except
 
 
 -- | HTTP exception handling.
-handleException :: (MonadIO m) => S.ErrorHandler m
-handleException = S.Handler $ \case
-    Forbidden -> S.status forbidden403 >> S.html forbiddenPage
-    NotFound -> S.status notFound404 >> S.html notFoundPage
-    Error _ -> S.status internalServerError500 >> S.html internalServerErrorPage
+handleException :: Config -> IORef Text -> S.ErrorHandler IO
+handleException cfg originRef = S.Handler $ \case
+    Forbidden -> respond forbidden403 forbiddenPage
+    NotFound -> respond notFound404 notFoundPage
+    Error _ -> respond internalServerError500 internalServerErrorPage
+    where
+        respond status makePage = do
+            origin <- liftIO $ readIORef originRef
+            let assets = if cfg.debug then ViteAssets origin else StaticAssets Map.empty
+            S.status status
+            S.html $ makePage assets
 
 
 runWebserver :: Config -> FontCache -> IO ()
@@ -122,7 +145,8 @@ runWebserver cfg fonts =
                 staticFiles :: Map.Map FilePath Text
                 staticFiles = Map.map convertString hashedFiles
             in
-                S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} fonts)
+                newIORef "" >>= \originRef ->
+                    S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} originRef fonts)
     where
         -- In prod mode, also hash the generated CSS and JS files for
         -- cache-busting reasons.
@@ -143,14 +167,18 @@ runWebserver cfg fonts =
                 }
 
 
-webserver :: Config -> FontCache -> S.ScottyT IO ()
-webserver cfg fonts = do
+webserver :: Config -> IORef Text -> FontCache -> S.ScottyT IO ()
+webserver cfg originRef fonts = do
+    S.middleware $ captureOrigin cfg originRef
     S.middleware (if cfg.debug then logStdoutDev else logStdout)
     S.middleware Static.static
-    S.defaultHandler handleException
+    S.defaultHandler $ handleException cfg originRef
 
     S.get "/" $ do
-        S.html $ homePage cfg.staticFiles
+        host <- S.header "Host"
+        proto <- S.header "X-Forwarded-Proto"
+        let origin = viteOrigin cfg.vitePort (fmap convertString host) (fmap convertString proto)
+        S.html $ homePage (pageAssetsFor cfg origin)
 
     S.get (S.regex "^/fonts/(.*)$") $ serveFont fonts
 
@@ -158,25 +186,81 @@ webserver cfg fonts = do
         S.throw NotFound
 
 
+-- | Record the request's Vite origin so error pages can use it too.
+captureOrigin :: Config -> IORef Text -> Middleware
+captureOrigin cfg originRef app req respond = do
+    let headers = requestHeaders req
+        host = fmap convertString (lookup "Host" headers)
+        proto = fmap convertString (lookup "X-Forwarded-Proto" headers)
+    writeIORef originRef $ viteOrigin cfg.vitePort host proto
+    app req respond
+
+
+-- | Base URL of the Vite dev server for a request.
+viteOrigin :: Int -> Maybe Text -> Maybe Text -> Text
+viteOrigin vitePort hostHeader protoHeader =
+    scheme <> "://" <> hostname <> ":" <> T.pack (show vitePort)
+    where
+        scheme =
+            case fmap firstProto protoHeader of
+                Just proto | not (T.null proto) -> T.toLower proto
+                _ -> "http"
+
+        firstProto = T.strip . T.takeWhile (/= ',')
+
+        hostname = maybe "localhost" hostOnly hostHeader
+
+        hostOnly host =
+            let trimmed = T.strip host
+            in
+                if "[" `T.isPrefixOf` trimmed
+                    then case T.breakOn "]" trimmed of
+                        (prefix, suffix)
+                            | not (T.null suffix) -> prefix <> "]"
+                        _ -> trimmed
+                    else T.takeWhile (/= ':') trimmed
+
+
 -- Pages
 
-page :: StaticFiles -> Text -> Text -> H.Html -> LazyText.Text
-page staticFiles bodyClass title content =
-    let
-        css :: Text
-        css = Map.findWithDefault "/static/main.css" "static/main.css" staticFiles
+-- | Frontend assets loaded by a page.
+data PageAssets
+    = StaticAssets StaticFiles
+    | ViteAssets Text
 
-        js = Map.findWithDefault "/static/main.js" "static/main.js" staticFiles
-    in
-        renderHtml $ H.docTypeHtml $ do
-            H.head $ do
-                H.meta ! A.charset "utf-8"
-                H.meta ! A.name "viewport" ! A.content "width=device-width,initial-scale=1,user-scalable=no"
-                H.link ! A.rel "stylesheet" ! A.href (H.textValue css)
-                H.title $ H.text title
-            H.body ! bodyAttrs $ do
-                content
-                H.script "" ! A.src (H.textValue js)
+
+pageAssetsFor :: Config -> Text -> PageAssets
+pageAssetsFor cfg origin =
+    if cfg.debug
+        then ViteAssets origin
+        else StaticAssets cfg.staticFiles
+
+
+staticAsset :: FilePath -> Text -> StaticFiles -> Text
+staticAsset path fallback staticFiles =
+    Map.findWithDefault fallback path staticFiles
+
+
+page :: PageAssets -> Text -> Text -> H.Html -> LazyText.Text
+page assets bodyClass title content =
+    renderHtml $ H.docTypeHtml $ do
+        H.head $ do
+            H.meta ! A.charset "utf-8"
+            H.meta ! A.name "viewport" ! A.content "width=device-width,initial-scale=1,user-scalable=no"
+            case assets of
+                StaticAssets staticFiles -> do
+                    H.link ! A.rel "stylesheet" ! A.href (H.textValue $ staticAsset "static/main.css" "/static/main.css" staticFiles)
+                    H.title $ H.text title
+                ViteAssets origin -> do
+                    H.title $ H.text title
+                    H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/@vite/client")
+                    H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/js/main.ts")
+        H.body ! bodyAttrs $ do
+            content
+            case assets of
+                StaticAssets staticFiles ->
+                    H.script "" ! A.src (H.textValue $ staticAsset "static/main.js" "/static/main.js" staticFiles)
+                ViteAssets _ -> pure ()
     where
         bodyAttrs =
             if bodyClass == ""
@@ -184,30 +268,30 @@ page staticFiles bodyClass title content =
                 else A.class_ (H.textValue bodyClass)
 
 
-notFoundPage :: LazyText.Text
-notFoundPage =
-    page Map.empty "error" "404 Not Found" $ do
+notFoundPage :: PageAssets -> LazyText.Text
+notFoundPage assets =
+    page assets "error" "404 Not Found" $ do
         H.h1 "404 Not Found"
         H.p "The resource you requested was not found on this server."
 
 
-forbiddenPage :: LazyText.Text
-forbiddenPage =
-    page Map.empty "error" "403 Forbidden" $ do
+forbiddenPage :: PageAssets -> LazyText.Text
+forbiddenPage assets =
+    page assets "error" "403 Forbidden" $ do
         H.h1 "403 Forbidden"
         H.p "You are not allowed to taste the forbidden fruit."
 
 
-internalServerErrorPage :: LazyText.Text
-internalServerErrorPage =
-    page Map.empty "error" "500 Internal Server Error" $ do
+internalServerErrorPage :: PageAssets -> LazyText.Text
+internalServerErrorPage assets =
+    page assets "error" "500 Internal Server Error" $ do
         H.h1 "500 Internal Server Error"
         H.p "Something went wrong."
 
 
-homePage :: StaticFiles -> LazyText.Text
-homePage staticFiles =
-    page staticFiles "" "Hello" $ do
+homePage :: PageAssets -> LazyText.Text
+homePage assets =
+    page assets "" "Hello" $ do
         H.h1 "Christian Rocha"
         H.p $
             "Christian is an "

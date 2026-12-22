@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
 
+const vitePort = Number(process.env.ROCHA_VITE_PORT) || 5173;
+
 // The webserver expects stable, unhashed filenames (static/main.js and
 // static/main.css); it generates its own content-hashed copies at startup.
 export default defineConfig({
@@ -14,5 +16,12 @@ export default defineConfig({
         assetFileNames: "[name].[ext]",
       },
     },
+  },
+  server: {
+    host: true,
+    port: vitePort,
+    strictPort: true,
+    allowedHosts: true,
+    cors: true,
   },
 });

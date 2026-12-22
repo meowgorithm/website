@@ -16,6 +16,7 @@ This repo intentionally mixes two build systems. Both must work for a full build
 npm install        # first time
 npm run build      # vite build (outputs static/main.js and static/main.css)
 npm start          # vite build --watch (dev mode, same output dir)
+npm run dev        # vite dev server with HMR (same command the server runs in debug mode)
 ```
 
 ### Server
@@ -29,7 +30,7 @@ cabal build        # inside nix develop
 ```sh
 ROCHA_DEBUG=true cabal run webserver
 ```
-`ROCHA_DEBUG=true` makes `main` spawn `npm install && npm start` (Vite watch build) concurrently with the server, so CSS/JS rebuild automatically. Config is env vars with the `ROCHA_` prefix (`ROCHA_PORT`, default 8000; `ROCHA_DEBUG`, default false).
+`ROCHA_DEBUG=true` makes `main` spawn `npm install && npm run dev` (the Vite dev server with HMR) concurrently with the server. In debug mode pages load the Vite client and `/js/main.ts` from the Vite dev server on the request's host and `ROCHA_VITE_PORT` (default 5173), so CSS/JS hot-reload over Tailscale; production still serves the hashed `/static` files. Vite listens on all interfaces with permissive CORS and allowed hosts enabled so Tailscale names such as `thunderclap` and `thunderclap.<tailnet>.ts.net` work. Config is env vars with the `ROCHA_` prefix (`ROCHA_PORT`, default 8000; `ROCHA_VITE_PORT`, default 5173; `ROCHA_DEBUG`, default false).
 
 ### Fonts
 At startup the server fetches the site's fonts from the private Tigris bucket and serves them same-origin under `/fonts/*` (`app/Fonts.hs`, allowlist kept in sync with `css/fonts.scss`). Config: `ROCHA_FONTS_BUCKET` (default `rocha-fonts`) and `ROCHA_FONTS_ENDPOINT` (default `https://fly.storage.tigris.dev`). Credentials come from `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`: a read-only Tigris key for the `rocha-fonts` bucket, set as Fly secrets (`fly secrets set ...`, see `DEPLOY.md`). Without them `/fonts/*` returns 404 and the CSS falls back to system fonts. No credentials or font files belong in the repo; the bucket is the only source.

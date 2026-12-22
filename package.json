@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "vite build --watch",
-    "build": "vite build"
+    "build": "vite build",
+    "dev": "vite"
   },
   "devDependencies": {
     "sass": "^1.86.0",
