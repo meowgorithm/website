@@ -1,4 +1,5 @@
 $bucketUrl: "https://static.rocha.is/fonts/";
+$tigrisUrl: "https://fonts.christianrocha.com/";
 
 $sectraPath: $bucketUrl + "sectra/";
 
@@ -55,4 +56,40 @@ $linearPath: $bucketUrl + "linear-sans/";
   src:
     url($linearPath + "linearsans-bold-italic-webfont.woff2") format("woff2"),
     url($linearPath + "linearsans-bold-italic-webfont.woff") format("woff");
+}
+
+$pantheonPath: $tigrisUrl + "gt-pantheon/";
+
+@font-face {
+  font-family: "GT Pantheon";
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+  src: url($pantheonPath + "GT-Pantheon-VF.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "GT Pantheon";
+  font-weight: 300 900;
+  font-style: italic;
+  font-display: swap;
+  src: url($pantheonPath + "GT-Pantheon-Italic-VF.woff2") format("woff2");
+}
+
+$jetBrainsMonoPath: $tigrisUrl + "jetbrains-mono/";
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+  src: url($jetBrainsMonoPath + "JetBrainsMono-VF.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  font-style: italic;
+  font-display: swap;
+  src: url($jetBrainsMonoPath + "JetBrainsMono-Italic-VF.woff2") format("woff2");
 }
