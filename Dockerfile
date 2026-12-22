@@ -14,15 +14,19 @@ COPY rocha.cabal LICENSE CHANGELOG.md ./
 COPY app/ app/
 RUN --mount=type=secret,id=CACHIX_NETRC,target=/etc/nix/netrc \
     if [ -s /etc/nix/netrc ]; then export NIX_USER_CONF_FILES=/etc/nix/cachix.conf; fi; \
-    nix build .#webserver --no-update-lock-file --print-out-paths
+    nix build .#webserver --no-update-lock-file --print-out-paths && \
+    nix build --inputs-from . nixpkgs#cacert --no-update-lock-file --out-link cacert
 
 # Preserve the absolute paths used by the ELF loader and shared libraries.
 RUN set -eu; \
     test -x result/bin/webserver; \
     mkdir -p /rootfs/nix/store; \
     nix-store --query --requisites ./result > /closure; \
+    nix-store --query --requisites ./cacert >> /closure; \
     xargs cp -a -t /rootfs/nix/store < /closure; \
-    ln -s "$(readlink -f result)/bin/webserver" /rootfs/webserver
+    ln -s "$(readlink -f result)/bin/webserver" /rootfs/webserver; \
+    mkdir -p /rootfs/etc/ssl/certs; \
+    ln -s "$(readlink -f ./cacert)/etc/ssl/certs/ca-bundle.crt" /rootfs/etc/ssl/certs/ca-bundle.crt
 
 FROM base AS assets
 COPY package.json package-lock.json vite.config.ts ./
@@ -38,6 +42,8 @@ RUN mkdir -p /app && cp -r result/static /app/static \
 FROM scratch
 COPY --from=server /rootfs/ /
 COPY --from=assets /app/ /app/
+# The scratch image has no CA bundle; give TLS clients a trust store.
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8000
