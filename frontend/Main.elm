@@ -2,7 +2,8 @@ port module Main exposing (main)
 
 import Browser
 import Browser.Navigation as Nav
-import Html exposing (Html, a, em, footer, h1, li, p, span, text, ul)
+import Clock
+import Html exposing (Html, a, div, em, footer, h1, li, p, span, text, ul)
 import Html.Attributes exposing (class, href)
 import Html.Events exposing (onClick)
 import Json.Decode as Decode
@@ -41,6 +42,7 @@ type alias Model =
     , route : Route
     , yearToggled : Bool
     , year : Maybe Int
+    , now : Maybe Time.Posix
     }
 
 
@@ -49,6 +51,8 @@ type Msg
     | UrlChanged Url.Url
     | ToggleYear
     | GotYear Int
+    | GotTime Time.Posix
+    | Tick Time.Posix
 
 
 port setBodyClass : String -> Cmd msg
@@ -65,11 +69,14 @@ init flags url key =
             routeForStatus decodedFlags.status url.path
 
         currentYear =
-            Task.map2 Time.toYear Time.here Time.now
+            Task.map (\time -> Time.toYear (Clock.newYork time) time) Time.now
                 |> Task.perform GotYear
+
+        currentTime =
+            Task.perform GotTime Time.now
     in
-    ( { key = key, route = route, yearToggled = False, year = Nothing }
-    , Cmd.batch [ setBodyClass (bodyClass route), currentYear ]
+    ( { key = key, route = route, yearToggled = False, year = Nothing, now = Nothing }
+    , Cmd.batch [ setBodyClass (bodyClass route), currentYear, currentTime ]
     )
 
 
@@ -147,10 +154,20 @@ update msg model =
         GotYear year ->
             ( { model | year = Just year }, Cmd.none )
 
+        GotTime time ->
+            ( { model | now = Just time }, Cmd.none )
+
+        Tick time ->
+            ( { model | now = Just time }, Cmd.none )
+
 
 subscriptions : Model -> Sub Msg
-subscriptions _ =
-    Sub.none
+subscriptions model =
+    if model.route == Home then
+        Time.every 1000 Tick
+
+    else
+        Sub.none
 
 
 view : Model -> Browser.Document Msg
@@ -203,24 +220,30 @@ homePage model =
         , text "."
         ]
     , p [] [ text "Christian was born in Los Angeles and lives and works in New York." ]
-    , footer []
-        [ ul [ class "contact" ]
-            [ li [] [ a [ href "https://linkedin.com/in/meowgorithm" ] [ text "LinkedIn" ] ]
-            , li [] [ a [ href "https://github.com/meowgorithm" ] [ text "GitHub" ] ]
-            , li [] [ a [ href "https://x.com/meowgorithm" ] [ text "X" ] ]
+    , div [ class "bottom" ]
+        [ div [ class "clock" ]
+            [ Clock.view model.now
+            , div [ class "clock-caption" ] [ text "Christian is probably in New York." ]
             ]
-        , p [ class "fingerprint" ]
-            [ a [ href "/pgp.asc" ]
-                [ span [ class "fingerprint-half" ] [ text "92B3 C5E8 3E30 9FE6 4CB2" ]
-                , span [ class "fingerprint-gap" ] [ text "  " ]
-                , span [ class "fingerprint-half" ] [ text "F833 589F 6FDD 5B82 0611" ]
+        , footer []
+            [ ul [ class "contact" ]
+                [ li [] [ a [ href "https://linkedin.com/in/meowgorithm" ] [ text "LinkedIn" ] ]
+                , li [] [ a [ href "https://github.com/meowgorithm" ] [ text "GitHub" ] ]
+                , li [] [ a [ href "https://x.com/meowgorithm" ] [ text "X" ] ]
                 ]
+            , p [ class "fingerprint" ]
+                [ a [ href "/pgp.asc" ]
+                    [ span [ class "fingerprint-half" ] [ text "92B3 C5E8 3E30 9FE6 4CB2" ]
+                    , span [ class "fingerprint-gap" ] [ text "  " ]
+                    , span [ class "fingerprint-half" ] [ text "F833 589F 6FDD 5B82 0611" ]
+                    ]
+                ]
+            , text "Copyright © "
+            , span [ class "year", onClick ToggleYear ]
+                [ text (yearText model.yearToggled model.year) ]
+            , text " "
+            , span [ class "copyright-name" ] [ text "Christian Rocha" ]
             ]
-        , text "Copyright © "
-        , span [ class "year", onClick ToggleYear ]
-            [ text (yearText model.yearToggled model.year) ]
-        , text " "
-        , span [ class "copyright-name" ] [ text "Christian Rocha" ]
         ]
     ]
 

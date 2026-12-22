@@ -57,8 +57,25 @@ p + p {
 .contact li:last-child::after {
   content: "";
 }
-footer {
+.bottom {
   margin-top: auto;
+}
+.clock {
+  width: 8.636rem;
+  padding-top: 3rem;
+}
+.clock svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.clock-caption {
+  text-align: left;
+  white-space: nowrap;
+  font: 0.9rem/120% var(--pantheon);
+  margin-top: 0.6rem;
+}
+footer {
   padding-top: 1.5rem;
 }
 .fingerprint {

@@ -53,6 +53,7 @@
         { name = "0.19.3/packages/elm/url/1.0.0"; path = elmPackage "url" "1.0.0" "sha256-+iGXYvO1LBuTAHg2pCtcJOR5aQoOgxKFtDLWfyKRUbg="; }
         { name = "0.19.3/packages/elm/time/1.0.0"; path = elmPackage "time" "1.0.0" "sha256-NOTelLQwkzko/WsNoq1rvoEMHZd+NC8k+Mj9QOEWCnM="; }
         { name = "0.19.3/packages/elm/virtual-dom/1.0.3"; path = elmPackage "virtual-dom" "1.0.3" "sha256-yfQ16zr7ji63nurnvUpn1iAcM69R/R7JfRsDejT3Xq4="; }
+        { name = "0.19.3/packages/elm/svg/1.0.1"; path = elmPackage "svg" "1.0.1" "sha256-dGOQuIfUn3NEzHDe0WveUIdumKvjDx8uNUUmEe5gGsc="; }
       ];
 
       static = pkgs.buildNpmPackage {
