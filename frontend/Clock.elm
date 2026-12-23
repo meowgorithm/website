@@ -9,7 +9,6 @@ type alias RadialLine =
     { start : Float
     , end : Float
     , width : Float
-    , color : String
     }
 
 
@@ -26,6 +25,11 @@ diameter =
 faceColor : String
 faceColor =
     "#ffffff"
+
+
+inkColor : String
+inkColor =
+    "#262626"
 
 
 view : Maybe Time.Posix -> Svg msg
@@ -109,7 +113,6 @@ mark =
     { start = 27
     , end = 45
     , width = 1
-    , color = "#5a3a22"
     }
 
 
@@ -118,7 +121,6 @@ hourHand =
     { start = -5
     , end = 26
     , width = 1
-    , color = "#5a3a22"
     }
 
 
@@ -127,7 +129,6 @@ minuteHand =
     { start = -5
     , end = 38
     , width = 1
-    , color = "#7a5233"
     }
 
 
@@ -136,7 +137,6 @@ secondHand =
     { start = -5
     , end = 44
     , width = 1
-    , color = "#262626"
     }
 
 
@@ -161,7 +161,7 @@ drawRadialLine line turns =
         , Attr.y1 <| f sin line.start
         , Attr.x2 <| f cos line.end
         , Attr.y2 <| f sin line.end
-        , Attr.stroke line.color
+        , Attr.stroke inkColor
         , Attr.strokeWidth <| String.fromFloat line.width
         , Attr.strokeLinecap "butt"
         ]
