@@ -13,7 +13,7 @@ FROM base AS server
 COPY rocha.cabal LICENSE CHANGELOG.md ./
 COPY server/ server/
 COPY keys/christian-rocha.asc keys/christian-rocha.asc
-COPY images/og-background.png images/og-background.png
+COPY assets/img/og-background.png assets/img/og-background.png
 RUN --mount=type=secret,id=CACHIX_NETRC,target=/etc/nix/netrc \
     if [ -s /etc/nix/netrc ]; then export NIX_USER_CONF_FILES=/etc/nix/cachix.conf; fi; \
     nix build .#webserver --no-update-lock-file --print-out-paths && \

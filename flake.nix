@@ -76,7 +76,7 @@
       };
 
       webserver = haskellPackages.callCabal2nix "rocha"
-        (source [./rocha.cabal ./LICENSE ./CHANGELOG.md ./server ./keys/christian-rocha.asc ./images/og-background.png]) {};
+        (source [./rocha.cabal ./LICENSE ./CHANGELOG.md ./server ./keys/christian-rocha.asc ./assets/img/og-background.png]) {};
     in {
       packages = {
         inherit static webserver;

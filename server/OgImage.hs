@@ -46,7 +46,7 @@ newtype OgBackground = OgBackground (Image PixelRGB8)
 -- | The background PNG, embedded at compile time.
 ogBackgroundPng :: ByteString
 ogBackgroundPng =
-    $(embedFile "images/og-background.png")
+    $(embedFile "assets/img/og-background.png")
 
 
 {-| The decoded background. Decoding can't fail in practice, since the PNG is
