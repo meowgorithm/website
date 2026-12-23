@@ -57,13 +57,14 @@ main = do
 
 -- | In debug mode (aka dev mode), also run the frontend dev server.
 buildFrontend :: Config -> IO (Maybe Handle, Maybe Handle, Maybe Handle, ProcessHandle)
-buildFrontend cfg = do
+buildFrontend cfg =
     callProcess "npm" ["install"]
-    environment <- getEnvironment
-    createProcess $
-        (proc "npm" ["run", "dev"])
-            { env = Just (setEnvVar "ROCHA_VITE_PORT" (show cfg.vitePort) environment)
-            }
+        >> getEnvironment
+        >>= \environment ->
+            createProcess $
+                (proc "npm" ["run", "dev"])
+                    { env = Just (setEnvVar "ROCHA_VITE_PORT" (show cfg.vitePort) environment)
+                    }
 
 
 setEnvVar :: String -> String -> [(String, String)] -> [(String, String)]
