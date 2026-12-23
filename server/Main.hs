@@ -20,12 +20,12 @@ import Data.Text qualified as T
 import Data.Text.Lazy qualified as LazyText
 import Fonts (FontCache, loadFonts, serveFont)
 import Log (exitWithErrorMessage, logInfo, printLnToStderr)
-import PgpKey (pgpKey)
 import Network.HTTP.Types (Status, forbidden403, internalServerError500, notFound404, ok200, statusCode)
 import Network.Wai (Middleware, requestHeaders)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
 import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
 import Network.Wai.Middleware.Static qualified as Static
+import PgpKey (pgpKey)
 import Static (hashFiles)
 import System.Environment (getEnvironment)
 import System.Environment.MrEnv (envAsBool, envAsInt)
@@ -129,7 +129,8 @@ handleException cfg originRef = S.Handler $ \case
     where
         respond status makePage = do
             origin <- liftIO $ readIORef originRef
-            let assets = if cfg.debug then ViteAssets origin else StaticAssets Map.empty
+            let
+                assets = if cfg.debug then ViteAssets origin else StaticAssets Map.empty
             S.status status
             S.html $ makePage assets
 
@@ -178,7 +179,8 @@ webserver cfg originRef fonts = do
     S.get "/" $ do
         host <- S.header "Host"
         proto <- S.header "X-Forwarded-Proto"
-        let origin = viteOrigin cfg.vitePort (fmap convertString host) (fmap convertString proto)
+        let
+            origin = viteOrigin cfg.vitePort (fmap convertString host) (fmap convertString proto)
         S.html $ shellPage ok200 "Christian Rocha" (pageAssetsFor cfg origin)
 
     S.get (S.regex "^/fonts/(.*)$") $ serveFont fonts
@@ -194,7 +196,8 @@ webserver cfg originRef fonts = do
 -- | Record the request's Vite origin so error pages can use it too.
 captureOrigin :: Config -> IORef Text -> Middleware
 captureOrigin cfg originRef app req respond = do
-    let headers = requestHeaders req
+    let
+        headers = requestHeaders req
         host = fmap convertString (lookup "Host" headers)
         proto = fmap convertString (lookup "X-Forwarded-Proto" headers)
     writeIORef originRef $ viteOrigin cfg.vitePort host proto
@@ -216,7 +219,8 @@ viteOrigin vitePort hostHeader protoHeader =
         hostname = maybe "localhost" hostOnly hostHeader
 
         hostOnly host =
-            let trimmed = T.strip host
+            let
+                trimmed = T.strip host
             in
                 if "[" `T.isPrefixOf` trimmed
                     then case T.breakOn "]" trimmed of
@@ -268,8 +272,9 @@ page assets bodyClass title status =
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/@vite/client")
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/assets/js/main.js")
         H.body ! bodyAttrs $ do
-            H.script ! A.type_ "application/json" ! A.id "flags" $
-                H.text $ "{\"status\":" <> T.pack (show status) <> "}"
+            H.script ! A.type_ "application/json" ! A.id "flags"
+                $ H.text
+                $ "{\"status\":" <> T.pack (show status) <> "}"
             case assets of
                 StaticAssets staticFiles ->
                     H.script "" ! A.src (H.textValue $ staticAsset "static/main.js" "/static/main.js" staticFiles)
