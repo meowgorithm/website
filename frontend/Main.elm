@@ -217,9 +217,8 @@ homePage model =
     , p []
         [ text "Christian is currently the founder and CEO of "
         , a [ href "https://charm.sh/" ] [ text "Charm" ]
-        , text "."
+        , text ". He was born in Los Angeles and lives and works in New York."
         ]
-    , p [] [ text "Christian was born in Los Angeles and lives and works in New York." ]
     , div [ class "bottom" ]
         [ div [ class "clock" ]
             [ Clock.view model.now
