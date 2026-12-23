@@ -24,18 +24,17 @@ import Data.Time (Day, LocalTime, getCurrentTime, localDay, localTimeOfDay, todH
 import Data.Time.Zones (utcToLocalTimeTZ)
 import Data.Time.Zones.All (TZLabel (America__New_York), tzByLabel)
 import Fonts (FontCache, loadFonts, serveFont)
-import Log (exitWithErrorMessage, logInfo, logWarn, printLnToStderr)
+import Log (exitWithErrorMessage, logInfo, printLnToStderr)
 import Network.HTTP.Types (Status, forbidden403, internalServerError500, notFound404, ok200, statusCode)
 import Network.Wai (Middleware, requestHeaders)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
 import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
 import Network.Wai.Middleware.Static qualified as Static
-import OgImage (OgBackground, loadOgBackground, renderOg)
+import OgImage (ogBackground, renderOg)
 import PgpKey (pgpKey)
 import Static (hashFiles)
-import System.Directory (doesFileExist)
 import System.Environment (getEnvironment)
-import System.Environment.MrEnv (envAsBool, envAsInt, envAsString)
+import System.Environment.MrEnv (envAsBool, envAsInt)
 import System.IO (Handle)
 import System.Process (ProcessHandle, callProcess, createProcess, env, proc)
 import Text.Blaze.Html.Renderer.Text (renderHtml)
@@ -130,68 +129,40 @@ data MinuteKey = MinuteKey
     deriving (Eq)
 
 
--- | The share image background and its one-minute render cache.
+-- | The share image's one-minute render cache.
 data OgState = OgState
-    { background :: Maybe OgBackground
-    , cache :: IORef (Maybe (MinuteKey, LBS.ByteString))
+    { cache :: IORef (Maybe (MinuteKey, LBS.ByteString))
     , cacheLock :: MVar ()
     }
 
 
--- | Load the share image background once at startup.
+-- | Create the empty share image cache.
 makeOgState :: IO OgState
 makeOgState =
-    resolveOgBackgroundPath >>= \path ->
-        loadOgBackground path >>= \case
-            Nothing ->
-                logWarn ("Couldn't load Open Graph background from " <> path)
-                    >> OgState Nothing <$> newIORef Nothing <*> newMVar ()
-            Just bg ->
-                logInfo ("Loaded Open Graph background from " <> path)
-                    >> OgState (Just bg) <$> newIORef Nothing <*> newMVar ()
-
-
-{-| Path to the share image background. @ROCHA_OG_BACKGROUND@ overrides the
-default. @public\/og-background.png@ is a dev fallback for when Vite hasn't
-copied it into @static\/@ yet.
--}
-resolveOgBackgroundPath :: IO FilePath
-resolveOgBackgroundPath =
-    envAsString "ROCHA_OG_BACKGROUND" "" >>= \fromEnv ->
-        if not (null fromEnv)
-            then pure fromEnv
-            else
-                doesFileExist "static/og-background.png" >>= \case
-                    True -> pure "static/og-background.png"
-                    False -> pure "public/og-background.png"
+    OgState <$> newIORef Nothing <*> newMVar ()
 
 
 -- | Serve the share image for the current New York time.
 serveOg :: Config -> OgState -> S.ActionT IO ()
 serveOg cfg ogState =
-    case ogState.background of
-        Nothing ->
-            liftIO (logWarn "Open Graph background isn't loaded, /og.png returns 404")
-                >> S.status notFound404
-        Just bg ->
-            ogPng cfg bg ogState
-                >>= \bytes ->
-                    S.setHeader "Content-Type" "image/png"
-                        >> S.setHeader "Cache-Control" "public, max-age=60"
-                        >> S.raw bytes
+    ogPng cfg ogState
+        >>= \bytes ->
+            S.setHeader "Content-Type" "image/png"
+                >> S.setHeader "Cache-Control" "public, max-age=60"
+                >> S.raw bytes
 
 
 {-| The share image bytes. In debug mode a @?time=HH:MM@ query parameter
 renders that fixed time, uncached. In production the parameter is ignored.
 -}
-ogPng :: Config -> OgBackground -> OgState -> S.ActionT IO LBS.ByteString
-ogPng cfg bg ogState =
+ogPng :: Config -> OgState -> S.ActionT IO LBS.ByteString
+ogPng cfg ogState =
     if cfg.debug
         then
             S.queryParamMaybe "time"
                 >>= \timeParam ->
                     case timeParam >>= parseFixedTime of
-                        Just (hour, minute) -> pure (renderOg bg hour minute)
+                        Just (hour, minute) -> pure (renderOg ogBackground hour minute)
                         Nothing -> liftIO cached
         else liftIO cached
     where
@@ -202,7 +173,7 @@ ogPng cfg bg ogState =
                         Just (cachedKey, bytes) | cachedKey == key -> pure bytes
                         _ ->
                             let
-                                bytes = renderOg bg key.hour key.minute
+                                bytes = renderOg ogBackground key.hour key.minute
                             in
                                 writeIORef ogState.cache (Just (key, bytes)) >> pure bytes
 

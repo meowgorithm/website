@@ -1,13 +1,14 @@
-{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 {-| Render the Open Graph share image.
 
-The background is a 1200x630 PNG with a clock face. The current time is drawn
-over it as two hands, using the same geometry as the clock in the site's SVG.
+The background is a 1200x630 PNG with a clock face, embedded in the
+binary at compile time. The current time is drawn over it as two hands, using
+the same geometry as the clock in the site's SVG.
 -}
 module OgImage (
     OgBackground,
-    loadOgBackground,
+    ogBackground,
     renderOg,
 ) where
 
@@ -16,15 +17,15 @@ import Codec.Picture (
     PixelRGB8 (..),
     PixelRGBA8 (..),
     convertRGB8,
-    decodeImage,
+    decodePng,
     encodePng,
     generateImage,
     pixelAt,
  )
-import Control.Exception (IOException, try)
-import Data.ByteString qualified as BS
+import Data.ByteString.Lazy (ByteString)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Word (Word8)
+import Embed (embedFile)
 import Graphics.Rasterific (
     Cap (CapStraight),
     Drawing,
@@ -40,6 +41,24 @@ import Graphics.Rasterific.Texture (uniformTexture)
 
 
 newtype OgBackground = OgBackground (Image PixelRGB8)
+
+
+-- | The background PNG, embedded at compile time.
+ogBackgroundPng :: ByteString
+ogBackgroundPng =
+    $(embedFile "images/og-background.png")
+
+
+{-| The decoded background. Decoding can't fail in practice, since the PNG is
+part of the build, so a failure is a programmer error.
+-}
+ogBackground :: OgBackground
+ogBackground =
+    either (error . decodeBackgroundError) (OgBackground . convertRGB8) $
+        decodePng (LBS.toStrict ogBackgroundPng)
+    where
+        decodeBackgroundError reason =
+            "Couldn't decode the embedded Open Graph background: " <> reason
 
 
 -- | Background image size.
@@ -69,20 +88,6 @@ handColor = PixelRGBA8 0x26 0x26 0x26 0xFF
 -- | Clock hand stroke width in pixels.
 handWidth :: Float
 handWidth = 2.48
-
-
-{-| Load and decode the background image. Returns Nothing when the file is
-missing or can't be decoded.
--}
-loadOgBackground :: FilePath -> IO (Maybe OgBackground)
-loadOgBackground path =
-    (try (BS.readFile path) :: IO (Either IOException BS.ByteString))
-        >>= \case
-            Left _ -> pure Nothing
-            Right bytes ->
-                pure $
-                    OgBackground
-                        <$> either (const Nothing) (Just . convertRGB8) (decodeImage bytes)
 
 
 -- | Render the share image for the given hour (0-23) and minute (0-59).
