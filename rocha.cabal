@@ -69,6 +69,7 @@ executable webserver
   other-modules:
     Fonts
     Log
+    OgImage
     PgpKey
     Static
 
@@ -88,14 +89,18 @@ executable webserver
     , filepath
     , http-client
     , http-types
+    , JuicyPixels
     , minio-hs
     , mr-env
     , process
+    , Rasterific
     , scotty                 ==0.30
     , string-conversions
     , template-haskell
     , text
+    , time
     , transformers
+    , tz
     , wai
     , wai-extra
     , wai-middleware-static

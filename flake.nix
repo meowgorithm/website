@@ -129,9 +129,12 @@
           crypton
           http-client
           http-types
+          JuicyPixels
           mr-env
+          Rasterific
           scotty
           string-conversions
+          tz
           wai-extra
           wai-middleware-static
           warp
