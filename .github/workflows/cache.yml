@@ -26,8 +26,12 @@ jobs:
       github.ref == 'refs/heads/master' && !github.event.deleted &&
       (github.event_name == 'workflow_dispatch' || vars.CACHIX_WARM_ON_PUSH == 'true')
     environment: haskell-cache
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -38,7 +42,7 @@ jobs:
           name: rocha-website
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipPush: true
-      - name: Publish only the selected closure
+      - name: Publish the build closure
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |

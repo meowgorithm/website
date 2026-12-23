@@ -1,7 +1,7 @@
 **/.direnv/**
 /dist-newstyle/*
 /result
-/result-cache
+/result-cache*
 /bin/*
 **/node_modules/**
 **/elm-stuff

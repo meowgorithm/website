@@ -2,7 +2,19 @@
 
 set -euo pipefail
 
-# Keep the Fly outputs and build dependencies rooted until the upload finishes.
-nix build .#packages.x86_64-linux.cache --no-update-lock-file --out-link result-cache
-nix-store --query --references ./result-cache
-cachix push rocha-website ./result-cache
+# Cache everything this machine needs: the dev shell, the deploy outputs, and
+# all of their build-time dependencies, not just the runtime closures.
+system=$(nix eval --raw --impure --expr builtins.currentSystem)
+targets=(".#devShells.$system.default")
+case "$system" in
+  *-linux) targets+=(".#packages.$system.cache") ;;
+  # The webserver doesn't build on macOS yet, so skip the Fly outputs there.
+  *) targets+=(".#packages.$system.static") ;;
+esac
+
+# Keep the outputs rooted until the upload finishes.
+nix build "${targets[@]}" --no-update-lock-file --out-link result-cache
+nix path-info --derivation --no-update-lock-file "${targets[@]}" |
+  xargs nix-store --query --requisites --include-outputs |
+  grep -v '\.drv$' |
+  cachix push rocha-website
