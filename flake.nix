@@ -58,7 +58,7 @@
 
       static = pkgs.buildNpmPackage {
         name = "static";
-        src = source [./package.json ./package-lock.json ./vite.config.js ./elm.json ./assets ./frontend];
+        src = source [./package.json ./package-lock.json ./vite.config.js ./elm.json ./assets ./frontend ./public];
         npmDepsHash = "sha256-v+4GshG+An8ZUEEnt+0RtpqTovwFdY6AqWGzxQfYYmg="; # regenerate with: replace with pkgs.lib.fakeHash and read the hash from the build error
         # The npm `elm` package finds its packages in ELM_HOME, so the build needs
         # no network. Elm writes lock and docs files there, so it must be a

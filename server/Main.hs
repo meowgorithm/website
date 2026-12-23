@@ -266,9 +266,13 @@ page assets bodyClass title status =
             H.meta ! A.name "viewport" ! A.content "width=device-width,initial-scale=1,user-scalable=no"
             case assets of
                 StaticAssets staticFiles -> do
+                    H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href "/static/favicon.svg"
+                    H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href "/static/favicon.png"
                     H.link ! A.rel "stylesheet" ! A.href (H.textValue $ staticAsset "static/main.css" "/static/main.css" staticFiles)
                     H.title $ H.text title
                 ViteAssets origin -> do
+                    H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href (H.textValue $ origin <> "/favicon.svg")
+                    H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href (H.textValue $ origin <> "/favicon.png")
                     H.title $ H.text title
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/@vite/client")
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/assets/js/main.js")

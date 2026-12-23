@@ -33,6 +33,7 @@ FROM base AS assets
 COPY package.json package-lock.json vite.config.js elm.json ./
 COPY assets/ assets/
 COPY frontend/ frontend/
+COPY public/ public/
 RUN --mount=type=secret,id=CACHIX_NETRC,target=/etc/nix/netrc \
     if [ -s /etc/nix/netrc ]; then export NIX_USER_CONF_FILES=/etc/nix/cachix.conf; fi; \
     nix build .#static --no-update-lock-file --print-out-paths
