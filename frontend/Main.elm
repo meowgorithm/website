@@ -218,7 +218,7 @@ homePage model =
         [ text "Christian is currently the founder and "
         , span [ class "small-caps" ] [ text "CEO" ]
         , text " of "
-        , a [ href "https://charm.sh/" ] [ text "Charm" ]
+        , a [ href "https://charm.land/" ] [ text "Charm" ]
         , text ". He was born in Los Angeles and lives and works in New York."
         ]
     , div [ class "bottom" ]
