@@ -104,6 +104,21 @@
           };
       };
 
+      # nix fmt formats the Haskell and Elm sources; nix fmt -- --check only checks them.
+      formatter = pkgs.writeShellApplication {
+        name = "fmt";
+        runtimeInputs = [haskellPackages.fourmolu pkgs.elmPackages.elm-format];
+        text = ''
+          if [ "''${1:-}" = --check ]; then
+            fourmolu --mode check server test
+            elm-format --validate frontend
+          else
+            fourmolu --mode inplace server test
+            elm-format --yes frontend
+          fi
+        '';
+      };
+
       devShells.default = haskellPackages.shellFor {
         packages = p: [];
         # The server's Hackage dependencies, so cabal finds them already built.
@@ -131,6 +146,8 @@
           cabal-install
           haskellPackages.haskell-language-server
           haskellPackages.zlib
+          haskellPackages.fourmolu
+          pkgs.elmPackages.elm-format
           nodejs_22
           pkg-config
           zlib

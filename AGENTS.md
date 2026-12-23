@@ -61,3 +61,5 @@ Local Docker builds, CI and Fly use the same `Dockerfile`. It builds the flake's
 - blaze-html in `Main.hs` renders only the HTML shell (head/stylesheet/script plus a `<script type="application/json" id="flags">` carrying the HTTP status, and `class="error"` on the body for error responses); the page content itself is rendered by the Elm app. Error responses (`404`, `403`, `500`) are thrown as custom `Except` exceptions handled by `S.defaultHandler`.
 - Logging goes to stderr via the tiny `Log` module (`[INFO]`, `[WARN]`, `[FATAL]` prefixes); Warp request logging via `logStdout`/`logStdoutDev` depending on debug mode.
 - Frontend entry point is `assets/js/main.js` (plain JavaScript), which imports `assets/css/main.scss` and boots `frontend/Main.elm` (Elm 0.19.3, `Browser.application` with URL routing and a `setBodyClass` port). SCSS is split into `reset`/`mixins`/`fonts` modules used via `@use`. Elm code uses 4-space indentation, elm-format style; `elm-stuff` is gitignored.
+
+Run `nix fmt` before every commit to format the Haskell (Fourmolu, using the repo's `fourmolu.yaml`) and Elm sources; `nix fmt -- --check` verifies formatting without changing files.
