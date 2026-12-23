@@ -58,7 +58,7 @@ getHashAndWriteFile path =
         staticDir = takeDirectory path
 
         tryReading :: FilePath -> IO (Either IOError ByteString)
-        tryReading path' = try (readFile path')
+        tryReading = try . readFile
 
         tryWriting :: String -> ByteString -> IO (Either IOError ())
         tryWriting path' bytes =
