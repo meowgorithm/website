@@ -4,7 +4,7 @@ import Browser
 import Browser.Navigation as Nav
 import Clock
 import Html exposing (Html, a, div, em, footer, h1, li, p, span, text, ul)
-import Html.Attributes exposing (class, href)
+import Html.Attributes exposing (class, classList, href)
 import Html.Events exposing (onClick)
 import Json.Decode as Decode
 import RomanNumeral
@@ -215,14 +215,16 @@ homePage model =
             "He has founded two venture-backed companies, built very popular open source software, and created brands with cult-like followings."
         ]
     , p []
-        [ text "Christian is currently the founder and CEO of "
+        [ text "Christian is currently the founder and "
+        , span [ class "small-caps" ] [ text "CEO" ]
+        , text " of "
         , a [ href "https://charm.sh/" ] [ text "Charm" ]
         , text ". He was born in Los Angeles and lives and works in New York."
         ]
     , div [ class "bottom" ]
         [ div [ class "clock" ]
             [ Clock.view model.now
-            , div [ class "clock-caption" ] [ text "Christian is probably in New York." ]
+            , div [ class "clock-caption" ] [ text (clockCaption model.now) ]
             ]
         , footer []
             [ ul [ class "contact" ]
@@ -238,13 +240,37 @@ homePage model =
                     ]
                 ]
             , text "Copyright © "
-            , span [ class "year", onClick ToggleYear ]
+            , span [ class "year", classList [ ( "roman", not model.yearToggled ) ], onClick ToggleYear ]
                 [ text (yearText model.yearToggled model.year) ]
             , text " "
             , span [ class "copyright-name" ] [ text "Christian Rocha" ]
             ]
         ]
     ]
+
+
+clockCaption : Maybe Time.Posix -> String
+clockCaption maybeNow =
+    "Christian is probably in New York."
+        ++ (case maybeNow of
+                Nothing ->
+                    ""
+
+                Just now ->
+                    " It’s " ++ newYorkTime now ++ "."
+           )
+
+
+newYorkTime : Time.Posix -> String
+newYorkTime now =
+    let
+        zone =
+            Clock.newYork now
+
+        twoDigits n =
+            String.padLeft 2 '0' (String.fromInt n)
+    in
+    twoDigits (Time.toHour zone now) ++ ":" ++ twoDigits (Time.toMinute zone now)
 
 
 yearText : Bool -> Maybe Int -> String

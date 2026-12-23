@@ -15,6 +15,7 @@ body {
 body {
   font: 0.9rem/120% var(--pantheon);
   font-variation-settings: "opsz" 18;
+  text-wrap: pretty;
   padding: 3rem 4rem;
   color: #e4e5e1;
   background-color: #262626;
@@ -61,17 +62,15 @@ p + p {
   margin-top: auto;
 }
 .clock {
-  width: 8.636rem;
   padding-top: 3rem;
 }
 .clock svg {
   display: block;
-  width: 100%;
+  width: 8.636rem;
   height: auto;
 }
 .clock-caption {
   text-align: left;
-  white-space: nowrap;
   font: 0.9rem/120% var(--pantheon);
   margin-top: 0.9rem;
 }
@@ -87,6 +86,11 @@ footer {
 }
 .year {
   cursor: pointer;
+  font-variant-numeric: oldstyle-nums;
+}
+.year.roman,
+.small-caps {
+  font-variant-caps: all-small-caps;
 }
 @media (max-width: 40rem) {
   h1 + p,
