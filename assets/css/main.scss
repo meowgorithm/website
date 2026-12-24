@@ -92,7 +92,13 @@ footer {
 .small-caps {
   font-variant-caps: all-small-caps;
 }
+.no-widow {
+  white-space: nowrap;
+}
 @media (max-width: 40rem) {
+  .no-widow {
+    white-space: normal;
+  }
   h1 + p,
   p + p {
     font-size: 1.6rem;

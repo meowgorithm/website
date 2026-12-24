@@ -208,18 +208,20 @@ homePage model =
         , text " and creative "
         , em [] [ text "tour de force" ]
         , text " who blurs the lines between business, art, design, and technology. "
-        , text "He believes these disciplines go hand in hand by the nature of the practice."
+        , text "He believes these disciplines go hand in hand by the nature of "
+        , span [ class "no-widow" ] [ text "the practice." ]
         ]
     , p []
-        [ text
-            "He has founded two venture-backed companies, built very popular open source software, and created brands with cult-like followings."
+        [ text "He has founded two venture-backed companies, built very popular open source software, and created brands with "
+        , span [ class "no-widow" ] [ text "cult-like followings." ]
         ]
     , p []
         [ text "Christian is currently the founder and "
         , span [ class "small-caps" ] [ text "CEO" ]
         , text " of "
         , a [ href "https://charm.land/" ] [ text "Charm" ]
-        , text ". He was born in Los Angeles and lives and works in New York."
+        , text ". He was born in Los Angeles and lives and works "
+        , span [ class "no-widow" ] [ text "in New York." ]
         ]
     , div [ class "bottom" ]
         [ div [ class "clock" ]
