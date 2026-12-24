@@ -29,7 +29,7 @@ faceColor =
 
 inkColor : String
 inkColor =
-    "#262626"
+    "#242629"
 
 
 view : Maybe Time.Posix -> Svg msg

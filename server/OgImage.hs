@@ -82,7 +82,7 @@ clockCenter = V2 180 252
 
 -- | Clock hand color.
 handColor :: PixelRGBA8
-handColor = PixelRGBA8 0x26 0x26 0x26 0xFF
+handColor = PixelRGBA8 0x24 0x26 0x29 0xFF
 
 
 -- | Clock hand stroke width in pixels.
