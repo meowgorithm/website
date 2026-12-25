@@ -13,6 +13,7 @@ import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Exception (Exception)
 import Control.Monad (void, when)
 import Control.Monad.IO.Class (liftIO)
+import Data.ByteString.Char8 qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Map qualified as Map
@@ -23,10 +24,12 @@ import Data.Text.Lazy qualified as LazyText
 import Data.Time (Day, LocalTime, getCurrentTime, localDay, localTimeOfDay, todHour, todMin)
 import Data.Time.Zones (utcToLocalTimeTZ)
 import Data.Time.Zones.All (TZLabel (America__New_York), tzByLabel)
+import Favicon (renderFaviconPng, renderFaviconSvg)
 import Fonts (FontCache, loadFonts, serveFont)
 import Log (exitWithErrorMessage, logInfo, printLnToStderr)
 import Network.HTTP.Types (Status, forbidden403, internalServerError500, notFound404, ok200, statusCode)
-import Network.Wai (Middleware, requestHeaders)
+import Network.HTTP.Types qualified as HTTP
+import Network.Wai (Middleware, Request, queryString, rawPathInfo, requestHeaders, requestMethod, responseLBS)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
 import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
 import Network.Wai.Middleware.Static qualified as Static
@@ -208,6 +211,72 @@ newYorkMinuteKey localTime =
         timeOfDay = localTimeOfDay localTime
 
 
+-- Favicon
+
+{-| Serve the clock favicon, with its hands at the current New York time.
+
+This runs before the static middleware, so it takes precedence over the
+static favicons in @static/@. Both the root paths and the @/static/@ paths
+the pages link to are served, for GET and HEAD.
+-}
+serveFavicon :: Config -> Middleware
+serveFavicon cfg app req respond =
+    case faviconKind (rawPathInfo req) of
+        Just kind
+            | requestMethod req == HTTP.methodGet || requestMethod req == HTTP.methodHead ->
+                faviconTime cfg req
+                    >>= \(hour, minute) ->
+                        respond
+                            $ responseLBS HTTP.ok200 (faviconHeaders kind)
+                            $ if requestMethod req == HTTP.methodHead
+                                then ""
+                                else renderFavicon kind hour minute
+        _ -> app req respond
+
+
+-- | Which favicon format a path asks for, if any.
+faviconKind :: BS.ByteString -> Maybe FaviconKind
+faviconKind path
+    | path `elem` ["/favicon.svg", "/static/favicon.svg"] = Just SvgFavicon
+    | path `elem` ["/favicon.png", "/static/favicon.png"] = Just PngFavicon
+    | otherwise = Nothing
+
+
+data FaviconKind = SvgFavicon | PngFavicon
+
+
+renderFavicon :: FaviconKind -> Int -> Int -> LBS.ByteString
+renderFavicon SvgFavicon = renderFaviconSvg
+renderFavicon PngFavicon = renderFaviconPng
+
+
+faviconHeaders :: FaviconKind -> HTTP.ResponseHeaders
+faviconHeaders kind =
+    [ (HTTP.hContentType, contentType)
+    , (HTTP.hCacheControl, "public, max-age=60")
+    ]
+    where
+        contentType = case kind of
+            SvgFavicon -> "image/svg+xml"
+            PngFavicon -> "image/png"
+
+
+{-| The hour and minute to draw. In debug mode a @?time=HH:MM@ query
+parameter picks a fixed time. In production the parameter is ignored.
+-}
+faviconTime :: Config -> Request -> IO (Int, Int)
+faviconTime cfg req =
+    case fixedTime of
+        Just time -> pure time
+        Nothing -> (\key -> (key.hour, key.minute)) <$> currentNewYorkMinuteKey
+    where
+        fixedTime
+            | cfg.debug =
+                lookup "time" (HTTP.queryToQueryText (queryString req))
+                    >>= (>>= parseFixedTime)
+            | otherwise = Nothing
+
+
 -- Webserver
 
 -- | HTTP exceptions
@@ -272,6 +341,7 @@ webserver :: Config -> IORef Text -> FontCache -> OgState -> S.ScottyT IO ()
 webserver cfg originRef fonts ogState = do
     S.middleware $ captureOrigin cfg originRef
     S.middleware (if cfg.debug then logStdoutDev else logStdout)
+    S.middleware (serveFavicon cfg)
     S.middleware Static.static
     S.defaultHandler $ handleException cfg originRef
 
@@ -374,13 +444,13 @@ page assets bodyClass title status =
             H.meta ! A.name "twitter:image" ! A.content "https://christianrocha.com/og.png"
             case assets of
                 StaticAssets staticFiles -> do
-                    H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href "/static/favicon.svg"
-                    H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href "/static/favicon.png"
+                    H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href "/favicon.svg"
+                    H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href "/favicon.png"
                     H.link ! A.rel "stylesheet" ! A.href (H.textValue $ staticAsset "static/main.css" "/static/main.css" staticFiles)
                     H.title $ H.text title
                 ViteAssets origin -> do
-                    H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href (H.textValue $ origin <> "/favicon.svg")
-                    H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href (H.textValue $ origin <> "/favicon.png")
+                    H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href "/favicon.svg"
+                    H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href "/favicon.png"
                     H.title $ H.text title
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/@vite/client")
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/assets/js/main.js")
