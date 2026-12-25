@@ -12,6 +12,7 @@ module OgImage (
     renderOg,
 ) where
 
+import Clock (drawRadialLine, handLines)
 import Codec.Picture (
     Image,
     PixelRGB8 (..),
@@ -27,14 +28,10 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Word (Word8)
 import Embed (embedFile)
 import Graphics.Rasterific (
-    Cap (CapStraight),
     Drawing,
-    Join (JoinMiter),
     Point,
     V2 (V2),
-    line,
     renderDrawing,
-    stroke,
     withTexture,
  )
 import Graphics.Rasterific.Texture (uniformTexture)
@@ -133,27 +130,4 @@ blendChannel foreground background alpha =
 
 drawHands :: Int -> Int -> Drawing PixelRGBA8 ()
 drawHands hour minute =
-    drawHand hourTurns 26
-        >> drawHand minuteTurns 38
-    where
-        hourTurns =
-            fromIntegral (hour `mod` 12) / 12 + fromIntegral minute / 720
-        minuteTurns = fromIntegral minute / 60
-
-
--- | Draw a hand from 5 units behind the center to the given tip radius.
-drawHand :: Float -> Float -> Drawing PixelRGBA8 ()
-drawHand turns tipRadius =
-    stroke handWidth (JoinMiter 0) (CapStraight 0, CapStraight 0) $
-        line (handPoint turns (-5)) (handPoint turns tipRadius)
-
-
--- | A point on a hand. Turns go clockwise from 12 o'clock.
-handPoint :: Float -> Float -> Point
-handPoint turns radius =
-    V2
-        (centerX + radius * unit * cos angle)
-        (centerY + radius * unit * sin angle)
-    where
-        angle = 2 * pi * (turns - 0.25)
-        V2 centerX centerY = clockCenter
+    mapM_ (drawRadialLine clockCenter unit handWidth) (handLines hour minute)
