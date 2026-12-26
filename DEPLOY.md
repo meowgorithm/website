@@ -61,8 +61,8 @@ curl -fsS https://rocha-website.fly.dev/
 
 Fly passes the netrc entry to BuildKit as a secret. Only the two Nix builds
 mount it, at `/etc/nix/netrc`. The Dockerfile adds the cache URL and public
-signing key alongside the official Nix cache. The only Fly runtime secrets
-are the font credentials (see [Fonts](#fonts)).
+signing key alongside the official Nix cache. The Fly runtime secrets are
+the [font credentials](#fonts) and the [analytics signing key](#analytics).
 Fly's CLI takes the expanded secret on its command line, so use a trusted
 machine or isolated CI runner.
 
@@ -88,12 +88,34 @@ repo; the bucket is the only source of the font files.
 
 ## Analytics
 
-Enable browser tracking in Spaghetti under **christianrocha.com → Setup →
-JavaScript** before deploying. The HTML shell includes the public site ID
-and loads `https://spaghetti-analytics.fly.dev/s.js` on the production domain.
-The script counts page loads and Elm navigation. It requires no Spaghetti API key.
-Open the site and check **Overview → Top pages** in Spaghetti after a few
-seconds. The Fly hostname and health checks do not load the script.
+Generate a dedicated Ed25519 key pair with Spaghetti's `spaghetti-keygen`.
+Keep the private key file outside the checkout. Register the printed public key
+for **christianrocha.com** in Spaghetti and enable signed browser tracking.
+Supply the private key to Website as a Fly runtime secret. For example, in Bash
+with the key file in a private directory, run
+
+```sh
+spaghetti-keygen "$HOME/.config/rocha-page.key"
+{ printf 'ROCHA_SPAGHETTI_SIGNING_KEY='; cat "$HOME/.config/rocha-page.key"; } |
+  fly secrets import --stage --app rocha-website
+```
+
+Skip the first command if you already have the registered key. Deploy Website
+to apply the staged secret. A missing or malformed key produces a startup
+warning and disables the tracker while leaving the website online. Keep the
+private key out of HTML, build secrets and `fly.toml`.
+
+The HTTPS homepage includes a fresh five-minute, single-use token for
+`https://spaghetti-analytics.fly.dev/s.js?v=2`. For Elm navigation the script
+requests a new token from the same origin with `POST /spaghetti/token` and
+a JSON body such as `{"path":"/notes"}`. This signs the pathname only.
+The endpoint accepts up to 4 KiB and 100 requests per second per Machine.
+Keep page and token responses uncached. The browser sends the actual
+pageviews directly to Spaghetti.
+
+Open https://christianrocha.com/ and check **Overview → Top pages** in
+Spaghetti after a few seconds. The Fly hostname and health checks omit
+the tracker.
 
 ## Populate Cachix
 

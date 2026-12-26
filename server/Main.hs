@@ -8,6 +8,7 @@
 
 module Main where
 
+import Analytics qualified
 import Control.Concurrent.Async (Concurrently (..))
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Exception (Exception)
@@ -15,7 +16,6 @@ import Control.Monad (void, when)
 import Control.Monad.IO.Class (liftIO)
 import Data.ByteString.Char8 qualified as BS
 import Data.ByteString.Lazy qualified as LBS
-import Data.Char (toLower)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Map qualified as Map
 import Data.String.Conversions (convertString)
@@ -27,12 +27,12 @@ import Data.Time.Zones (utcToLocalTimeTZ)
 import Data.Time.Zones.All (TZLabel (America__New_York), tzByLabel)
 import Favicon (renderFaviconPng, renderFaviconSvg)
 import Fonts (FontCache, loadFonts, serveFont)
-import Log (exitWithErrorMessage, logInfo, printLnToStderr)
+import Log (exitWithErrorMessage, logInfo, logWarn, printLnToStderr)
 import Network.HTTP.Types (Status, forbidden403, internalServerError500, notFound404, ok200, statusCode)
 import Network.HTTP.Types qualified as HTTP
-import Network.Wai (Middleware, Request, queryString, rawPathInfo, rawQueryString, requestHeaders, requestMethod, responseLBS)
+import Network.Wai (Middleware, Request, queryString, rawPathInfo, rawQueryString, requestHeaders, requestMethod, responseLBS, responseStatus)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
-import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
+import Network.Wai.Middleware.RequestLogger (logStdoutDev)
 import Network.Wai.Middleware.Static qualified as Static
 import OgImage (ogBackground, renderOg)
 import PgpKey (pgpKey)
@@ -56,12 +56,13 @@ main :: IO ()
 main = do
     cfg <- getConfig "ROCHA_"
     fonts <- loadFonts "ROCHA_"
+    analytics <- if cfg.debug then pure Nothing else Analytics.load
     printLnToStderr $ show cfg
     logInfo $ "Running webserver on port " ++ show cfg.port
     _ <-
         runConcurrently $
             (,,)
-                <$> Concurrently (runWebserver cfg fonts)
+                <$> Concurrently (runWebserver cfg fonts analytics)
                 <*> Concurrently (when cfg.debug $ void $ buildFrontend cfg)
     return ()
 
@@ -303,8 +304,8 @@ handleException cfg originRef = S.Handler $ \case
             S.html $ makePage assets
 
 
-runWebserver :: Config -> FontCache -> IO ()
-runWebserver cfg fonts =
+runWebserver :: Config -> FontCache -> Maybe Analytics.Analytics -> IO ()
+runWebserver cfg fonts analytics =
     makeOgState >>= \ogState ->
         hashFiles staticFileInput >>= \case
             Left err ->
@@ -317,7 +318,7 @@ runWebserver cfg fonts =
                     staticFiles = Map.map convertString hashedFiles
                 in
                     newIORef "" >>= \originRef ->
-                        S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} originRef fonts ogState)
+                        S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} originRef fonts ogState analytics)
     where
         -- In prod mode, also hash the generated CSS and JS files for
         -- cache-busting reasons.
@@ -338,18 +339,21 @@ runWebserver cfg fonts =
                 }
 
 
-webserver :: Config -> IORef Text -> FontCache -> OgState -> S.ScottyT IO ()
-webserver cfg originRef fonts ogState = do
+webserver :: Config -> IORef Text -> FontCache -> OgState -> Maybe Analytics.Analytics -> S.ScottyT IO ()
+webserver cfg originRef fonts ogState analytics = do
+    S.middleware $ Analytics.tokenEndpoint analytics
     S.middleware redirectWww
     S.middleware $ captureOrigin cfg originRef
-    S.middleware (if cfg.debug then logStdoutDev else logStdout)
+    S.middleware (if cfg.debug then logStdoutDev else logServerErrors)
     S.middleware (serveFavicon cfg)
     S.middleware Static.static
     S.defaultHandler $ handleException cfg originRef
 
     S.get "/" $ do
         req <- S.request
-        S.html $ shellPage ok200 "Christian Rocha" (pageAssetsFor cfg req)
+        tracking <- liftIO $ Analytics.script analytics req
+        S.setHeader "Cache-Control" "private, no-store"
+        S.html $ shellPage ok200 "Christian Rocha" (pageAssetsFor cfg req tracking)
 
     S.get "/og.png" $ serveOg cfg ogState
 
@@ -361,6 +365,16 @@ webserver cfg originRef fonts ogState = do
 
     S.notFound $
         S.throw NotFound
+
+
+-- Production logs should contain no visitor IPs, user agents or URLs.
+logServerErrors :: Middleware
+logServerErrors app req respond =
+    app req $ \response -> do
+        let
+            status = responseStatus response
+        when (HTTP.statusIsServerError status) $ logWarn ("HTTP " <> show (statusCode status))
+        respond response
 
 
 requestHost :: Request -> Maybe Text
@@ -428,32 +442,11 @@ data PageAssets
     | ViteAssets Text
 
 
-pageAssetsFor :: Config -> Request -> PageAssets
-pageAssetsFor cfg req =
+pageAssetsFor :: Config -> Request -> H.Html -> PageAssets
+pageAssetsFor cfg req tracking =
     if cfg.debug
         then ViteAssets (requestOrigin cfg req)
-        else StaticAssets cfg.staticFiles (analyticsScript req)
-
-
--- | Spaghetti counts the initial page and subsequent Elm history changes.
-analyticsScript :: Request -> H.Html
-analyticsScript req =
-    when (requestHost req == Just "christianrocha.com" && requestMethod req == HTTP.methodGet && not background) $
-        H.script ""
-            ! A.defer "defer"
-            ! H.customAttribute "crossorigin" "anonymous"
-            ! H.customAttribute "referrerpolicy" "no-referrer"
-            ! A.src "https://spaghetti-analytics.fly.dev/s.js"
-            ! H.dataAttribute "site" "9d063237-063e-441f-8905-17d8c36dd03c"
-    where
-        background = any ignored (requestHeaders req)
-        ignored (name, value)
-            | name == "User-Agent" = "healthcheck" `BS.isInfixOf` lower
-            | name `elem` ["Purpose", "Sec-Purpose", "X-Purpose", "X-Moz"] =
-                any (`BS.isInfixOf` lower) ["prefetch", "prerender", "preview"]
-            | otherwise = False
-            where
-                lower = BS.map toLower value
+        else StaticAssets cfg.staticFiles tracking
 
 
 staticAsset :: FilePath -> Text -> StaticFiles -> Text

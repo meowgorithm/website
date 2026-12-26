@@ -123,6 +123,7 @@
         packages = p: [];
         # The server's Hackage dependencies, so cabal finds them already built.
         extraDependencies = p: { libraryHaskellDepends = with p; [
+          aeson
           async
           blaze-html
           conduit
@@ -131,6 +132,7 @@
           http-types
           JuicyPixels
           mr-env
+          ram
           Rasterific
           scotty
           string-conversions

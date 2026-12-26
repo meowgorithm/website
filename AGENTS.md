@@ -36,7 +36,7 @@ ROCHA_DEBUG=true cabal run webserver
 At startup the server fetches the site's fonts from the private Tigris bucket and serves them same-origin under `/fonts/*` (`server/Fonts.hs`, allowlist kept in sync with `assets/css/fonts.scss`). Config: `ROCHA_FONTS_BUCKET` (default `rocha-fonts`) and `ROCHA_FONTS_ENDPOINT` (default `https://fly.storage.tigris.dev`). Credentials come from `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`: a read-only Tigris key for the `rocha-fonts` bucket, set as Fly secrets (`fly secrets set ...`, see `DEPLOY.md`). Without them `/fonts/*` returns 404 and the CSS falls back to system fonts. No credentials or font files belong in the repo; the bucket is the only source.
 
 ### Analytics
-`server/Main.hs` adds the Spaghetti script to the production HTML head on `christianrocha.com`. The browser reports the first pageview and Elm navigation through the History API. Keep the public site ID in the tag and any private keys out of the page. Debug mode, other hosts, errors, health checks and preview requests omit the script.
+`server/Analytics.hs` signs five-minute, single-use browser tokens with the vendored Spaghetti module in `server/Spaghetti/PageToken.hs`. Only the production HTTPS homepage on `christianrocha.com` includes the tracker. The browser reports the initial pageview and requests a fresh token from `POST /spaghetti/token` for Elm navigation. Keep tokens out of caches and logs. Load `ROCHA_SPAGHETTI_SIGNING_KEY` once at startup, outside the printable configuration. A missing or invalid key disables tracking. See `DEPLOY.md`.
 
 ### Production build
 ```sh
@@ -62,7 +62,7 @@ Local Docker builds, CI and Fly use the same `Dockerfile`. It builds the flake's
 
 - Haskell: 4-space indentation, `-Wall` enabled, `GHC2021`, per-module LANGUAGE pragmas (`OverloadedStrings`, `OverloadedRecordDot` + `NoFieldSelectors` so `cfg.port` works on records).
 - blaze-html in `Main.hs` renders only the HTML shell (head/stylesheet/script plus a `<script type="application/json" id="flags">` carrying the HTTP status, and `class="error"` on the body for error responses); the page content itself is rendered by the Elm app. Error responses (`404`, `403`, `500`) are thrown as custom `Except` exceptions handled by `S.defaultHandler`.
-- Logging goes to stderr via the tiny `Log` module (`[INFO]`, `[WARN]`, `[FATAL]` prefixes); Warp request logging via `logStdout`/`logStdoutDev` depending on debug mode.
+- Logging goes to stderr via the tiny `Log` module (`[INFO]`, `[WARN]`, `[FATAL]` prefixes). Use `logStdoutDev` only in debug mode. Production request logs record server error status codes without visitor data.
 - Frontend entry point is `assets/js/main.js` (plain JavaScript), which imports `assets/css/main.scss` and boots `frontend/Main.elm` (Elm 0.19.3, `Browser.application` with URL routing and a `setBodyClass` port). SCSS is split into `reset`/`mixins`/`fonts` modules used via `@use`. Elm code uses 4-space indentation, elm-format style; `elm-stuff` is gitignored.
 
 Run `nix fmt` before every commit to format the Haskell (Fourmolu, using the repo's `fourmolu.yaml`) and Elm sources; `nix fmt -- --check` verifies formatting without changing files.

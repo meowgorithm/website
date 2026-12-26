@@ -67,6 +67,7 @@ executable webserver
 
   -- Modules included in this executable, other than Main.
   other-modules:
+    Analytics
     Clock
     Embed
     Favicon
@@ -74,6 +75,7 @@ executable webserver
     Log
     OgImage
     PgpKey
+    Spaghetti.PageToken
     Static
 
   -- LANGUAGE extensions used by modules in this package.
@@ -81,6 +83,7 @@ executable webserver
 
   -- Other library packages from which modules are imported.
   build-depends:
+    , aeson
     , async
     , base
     , blaze-html
@@ -96,6 +99,7 @@ executable webserver
     , minio-hs
     , mr-env
     , process
+    , ram
     , Rasterific
     , scotty                 ==0.30
     , string-conversions
