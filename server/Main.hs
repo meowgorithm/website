@@ -8,6 +8,7 @@
 
 module Main where
 
+import Analytics (Analytics, countPageviews, loadAnalytics)
 import Control.Concurrent.Async (Concurrently (..))
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Exception (Exception)
@@ -55,12 +56,13 @@ main :: IO ()
 main = do
     cfg <- getConfig "ROCHA_"
     fonts <- loadFonts "ROCHA_"
+    analytics <- loadAnalytics "ROCHA_"
     printLnToStderr $ show cfg
     logInfo $ "Running webserver on port " ++ show cfg.port
     _ <-
         runConcurrently $
             (,,)
-                <$> Concurrently (runWebserver cfg fonts)
+                <$> Concurrently (runWebserver cfg fonts analytics)
                 <*> Concurrently (when cfg.debug $ void $ buildFrontend cfg)
     return ()
 
@@ -302,8 +304,8 @@ handleException cfg originRef = S.Handler $ \case
             S.html $ makePage assets
 
 
-runWebserver :: Config -> FontCache -> IO ()
-runWebserver cfg fonts =
+runWebserver :: Config -> FontCache -> Maybe Analytics -> IO ()
+runWebserver cfg fonts analytics =
     makeOgState >>= \ogState ->
         hashFiles staticFileInput >>= \case
             Left err ->
@@ -316,7 +318,7 @@ runWebserver cfg fonts =
                     staticFiles = Map.map convertString hashedFiles
                 in
                     newIORef "" >>= \originRef ->
-                        S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} originRef fonts ogState)
+                        S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} originRef fonts analytics ogState)
     where
         -- In prod mode, also hash the generated CSS and JS files for
         -- cache-busting reasons.
@@ -337,9 +339,10 @@ runWebserver cfg fonts =
                 }
 
 
-webserver :: Config -> IORef Text -> FontCache -> OgState -> S.ScottyT IO ()
-webserver cfg originRef fonts ogState = do
+webserver :: Config -> IORef Text -> FontCache -> Maybe Analytics -> OgState -> S.ScottyT IO ()
+webserver cfg originRef fonts analytics ogState = do
     S.middleware $ captureOrigin cfg originRef
+    S.middleware $ countPageviews analytics
     S.middleware (if cfg.debug then logStdoutDev else logStdout)
     S.middleware (serveFavicon cfg)
     S.middleware Static.static

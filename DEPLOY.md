@@ -62,7 +62,8 @@ curl -fsS https://rocha-website.fly.dev/
 Fly passes the netrc entry to BuildKit as a secret. Only the two Nix builds
 mount it, at `/etc/nix/netrc`. The Dockerfile adds the cache URL and public
 signing key alongside the official Nix cache. The only Fly runtime secrets
-are the font credentials (see [Fonts](#fonts)).
+are the font credentials and the analytics key (see [Fonts](#fonts) and
+[Analytics](#analytics)).
 Fly's CLI takes the expanded secret on its command line, so use a trusted
 machine or isolated CI runner.
 
@@ -85,6 +86,18 @@ Optional overrides: `ROCHA_FONTS_BUCKET` (default `rocha-fonts`) and
 the credentials `/fonts/*` returns 404 and the CSS falls back to system
 fonts, so the site still works. No credentials or font files belong in the
 repo; the bucket is the only source of the font files.
+
+## Analytics
+
+Set the Spaghetti Analytics API key as a Fly secret to enable pageview
+reporting. Without it, reporting is off.
+
+```sh
+fly secrets set ROCHA_SPAGHETTI_API_KEY=...
+```
+
+Optional override: `ROCHA_SPAGHETTI_URL` (default
+`https://spaghetti-analytics.fly.dev`).
 
 ## Populate Cachix
 
