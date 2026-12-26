@@ -8,7 +8,6 @@
 
 module Main where
 
-import Analytics (Analytics, countPageviews, loadAnalytics)
 import Control.Concurrent.Async (Concurrently (..))
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Exception (Exception)
@@ -16,6 +15,7 @@ import Control.Monad (void, when)
 import Control.Monad.IO.Class (liftIO)
 import Data.ByteString.Char8 qualified as BS
 import Data.ByteString.Lazy qualified as LBS
+import Data.Char (toLower)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Map qualified as Map
 import Data.String.Conversions (convertString)
@@ -56,13 +56,12 @@ main :: IO ()
 main = do
     cfg <- getConfig "ROCHA_"
     fonts <- loadFonts "ROCHA_"
-    analytics <- loadAnalytics "ROCHA_"
     printLnToStderr $ show cfg
     logInfo $ "Running webserver on port " ++ show cfg.port
     _ <-
         runConcurrently $
             (,,)
-                <$> Concurrently (runWebserver cfg fonts analytics)
+                <$> Concurrently (runWebserver cfg fonts)
                 <*> Concurrently (when cfg.debug $ void $ buildFrontend cfg)
     return ()
 
@@ -299,13 +298,13 @@ handleException cfg originRef = S.Handler $ \case
         respond status makePage = do
             origin <- liftIO $ readIORef originRef
             let
-                assets = if cfg.debug then ViteAssets origin else StaticAssets Map.empty
+                assets = if cfg.debug then ViteAssets origin else StaticAssets Map.empty mempty
             S.status status
             S.html $ makePage assets
 
 
-runWebserver :: Config -> FontCache -> Maybe Analytics -> IO ()
-runWebserver cfg fonts analytics =
+runWebserver :: Config -> FontCache -> IO ()
+runWebserver cfg fonts =
     makeOgState >>= \ogState ->
         hashFiles staticFileInput >>= \case
             Left err ->
@@ -318,7 +317,7 @@ runWebserver cfg fonts analytics =
                     staticFiles = Map.map convertString hashedFiles
                 in
                     newIORef "" >>= \originRef ->
-                        S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} originRef fonts analytics ogState)
+                        S.scottyOptsT opts id (webserver cfg{staticFiles = staticFiles} originRef fonts ogState)
     where
         -- In prod mode, also hash the generated CSS and JS files for
         -- cache-busting reasons.
@@ -339,22 +338,18 @@ runWebserver cfg fonts analytics =
                 }
 
 
-webserver :: Config -> IORef Text -> FontCache -> Maybe Analytics -> OgState -> S.ScottyT IO ()
-webserver cfg originRef fonts analytics ogState = do
+webserver :: Config -> IORef Text -> FontCache -> OgState -> S.ScottyT IO ()
+webserver cfg originRef fonts ogState = do
     S.middleware redirectWww
     S.middleware $ captureOrigin cfg originRef
-    S.middleware $ countPageviews analytics
     S.middleware (if cfg.debug then logStdoutDev else logStdout)
     S.middleware (serveFavicon cfg)
     S.middleware Static.static
     S.defaultHandler $ handleException cfg originRef
 
     S.get "/" $ do
-        host <- S.header "Host"
-        proto <- S.header "X-Forwarded-Proto"
-        let
-            origin = viteOrigin cfg.vitePort (fmap convertString host) (fmap convertString proto)
-        S.html $ shellPage ok200 "Christian Rocha" (pageAssetsFor cfg origin)
+        req <- S.request
+        S.html $ shellPage ok200 "Christian Rocha" (pageAssetsFor cfg req)
 
     S.get "/og.png" $ serveOg cfg ogState
 
@@ -368,28 +363,35 @@ webserver cfg originRef fonts analytics ogState = do
         S.throw NotFound
 
 
+requestHost :: Request -> Maybe Text
+requestHost req = T.toLower . T.takeWhile (/= ':') . convertString <$> lookup "Host" (requestHeaders req)
+
+
 -- | Permanently redirect www to the main domain, keeping the path and query.
 redirectWww :: Middleware
 redirectWww app req respond
-    | host == Just "www.christianrocha.com" =
+    | requestHost req == Just "www.christianrocha.com" =
         respond $ responseLBS HTTP.movedPermanently301 [(HTTP.hLocation, location)] ""
     | otherwise = app req respond
     where
-        host :: Maybe Text
-        host = T.toLower . T.takeWhile (/= ':') . convertString <$> lookup "Host" (requestHeaders req)
-
         location = "https://christianrocha.com" <> rawPathInfo req <> rawQueryString req
 
 
 -- | Record the request's Vite origin so error pages can use it too.
 captureOrigin :: Config -> IORef Text -> Middleware
 captureOrigin cfg originRef app req respond = do
+    writeIORef originRef $ requestOrigin cfg req
+    app req respond
+
+
+requestOrigin :: Config -> Request -> Text
+requestOrigin cfg req =
     let
         headers = requestHeaders req
         host = fmap convertString (lookup "Host" headers)
         proto = fmap convertString (lookup "X-Forwarded-Proto" headers)
-    writeIORef originRef $ viteOrigin cfg.vitePort host proto
-    app req respond
+    in
+        viteOrigin cfg.vitePort host proto
 
 
 -- | Base URL of the Vite dev server for a request.
@@ -422,15 +424,36 @@ viteOrigin vitePort hostHeader protoHeader =
 
 -- | Frontend assets loaded by a page.
 data PageAssets
-    = StaticAssets StaticFiles
+    = StaticAssets StaticFiles H.Html
     | ViteAssets Text
 
 
-pageAssetsFor :: Config -> Text -> PageAssets
-pageAssetsFor cfg origin =
+pageAssetsFor :: Config -> Request -> PageAssets
+pageAssetsFor cfg req =
     if cfg.debug
-        then ViteAssets origin
-        else StaticAssets cfg.staticFiles
+        then ViteAssets (requestOrigin cfg req)
+        else StaticAssets cfg.staticFiles (analyticsScript req)
+
+
+-- | Spaghetti counts the initial page and subsequent Elm history changes.
+analyticsScript :: Request -> H.Html
+analyticsScript req =
+    when (requestHost req == Just "christianrocha.com" && requestMethod req == HTTP.methodGet && not background) $
+        H.script ""
+            ! A.defer "defer"
+            ! H.customAttribute "crossorigin" "anonymous"
+            ! H.customAttribute "referrerpolicy" "no-referrer"
+            ! A.src "https://spaghetti-analytics.fly.dev/s.js"
+            ! H.dataAttribute "site" "9d063237-063e-441f-8905-17d8c36dd03c"
+    where
+        background = any ignored (requestHeaders req)
+        ignored (name, value)
+            | name == "User-Agent" = "healthcheck" `BS.isInfixOf` lower
+            | name `elem` ["Purpose", "Sec-Purpose", "X-Purpose", "X-Moz"] =
+                any (`BS.isInfixOf` lower) ["prefetch", "prerender", "preview"]
+            | otherwise = False
+            where
+                lower = BS.map toLower value
 
 
 staticAsset :: FilePath -> Text -> StaticFiles -> Text
@@ -460,11 +483,12 @@ page assets bodyClass title status =
             H.meta ! A.name "twitter:card" ! A.content "summary_large_image"
             H.meta ! A.name "twitter:image" ! A.content "https://christianrocha.com/og.png"
             case assets of
-                StaticAssets staticFiles -> do
+                StaticAssets staticFiles tracking -> do
                     H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href "/favicon.svg"
                     H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href "/favicon.png"
                     H.link ! A.rel "stylesheet" ! A.href (H.textValue $ staticAsset "static/main.css" "/static/main.css" staticFiles)
                     H.title $ H.text title
+                    tracking
                 ViteAssets origin -> do
                     H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href "/favicon.svg"
                     H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href "/favicon.png"
@@ -476,7 +500,7 @@ page assets bodyClass title status =
                 $ H.text
                 $ "{\"status\":" <> T.pack (show status) <> "}"
             case assets of
-                StaticAssets staticFiles ->
+                StaticAssets staticFiles _ ->
                     H.script "" ! A.src (H.textValue $ staticAsset "static/main.js" "/static/main.js" staticFiles)
                 ViteAssets _ -> pure ()
     where

@@ -67,7 +67,6 @@ executable webserver
 
   -- Modules included in this executable, other than Main.
   other-modules:
-    Analytics
     Clock
     Embed
     Favicon
@@ -82,7 +81,6 @@ executable webserver
 
   -- Other library packages from which modules are imported.
   build-depends:
-    , aeson
     , async
     , base
     , blaze-html
@@ -93,16 +91,11 @@ executable webserver
     , directory
     , filepath
     , http-client
-    , http-client-tls
     , http-types
-    , iproute
     , JuicyPixels
     , minio-hs
     , mr-env
-    , network-uri
     , process
-    , ram
-    , random
     , Rasterific
     , scotty                 ==0.30
     , string-conversions
@@ -111,7 +104,6 @@ executable webserver
     , time
     , transformers
     , tz
-    , uuid-types
     , wai
     , wai-extra
     , wai-middleware-static

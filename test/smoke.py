@@ -14,10 +14,10 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
-def fetch(port, path, status, *types):
+def fetch(port, path, status, *types, headers=None):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
-        conn.request("GET", path)
+        conn.request("GET", path, headers=headers or {})
         response = conn.getresponse()
         content_type = response.headers.get_content_type()
         print(f"GET {path} {response.status} {content_type}", flush=True)
@@ -42,6 +42,31 @@ def check(port):
     if 'id="flags">{"status":200}' not in home:
         raise AssertionError("Missing homepage shell flags")
 
+    canonical = {"Host": "christianrocha.com"}
+    tracker = "https://spaghetti-analytics.fly.dev/s.js"
+    production = fetch(port, "/", 200, "text/html", headers=canonical).decode()
+    head = production.partition("</head>")[0]
+    scripts = re.findall(r'<script\b[^>]*>', head)
+    expected = [
+        f'src="{tracker}"',
+        'data-site="9d063237-063e-441f-8905-17d8c36dd03c"',
+        'crossorigin="anonymous"',
+        'referrerpolicy="no-referrer"',
+        'defer',
+    ]
+    if production.count(tracker) != 1 or not any(all(attr in tag for attr in expected) for tag in scripts):
+        raise AssertionError("Missing or duplicate production analytics script")
+    if "data-spa-only" in production or tracker in home:
+        raise AssertionError("Analytics should count full page loads on the production domain only")
+    for headers in [
+        {"Host": "rocha-website.fly.dev"},
+        {**canonical, "User-Agent": "Fly-Healthcheck/1.0"},
+        {**canonical, "Sec-Purpose": "prefetch;prerender"},
+        {**canonical, "Purpose": "preview"},
+    ]:
+        if tracker in fetch(port, "/", 200, "text/html", headers=headers).decode():
+            raise AssertionError("Analytics script present on a background or preview request")
+
     js = b""
     for attr, ext, types in [
         ("href", "css", ("text/css",)),
@@ -61,7 +86,9 @@ def check(port):
     if b"Christian Rocha" not in js or b"Copyright \xc2\xa9 " not in js:
         raise AssertionError("Missing rendered homepage content in JS bundle")
 
-    missing = fetch(port, "/missing-smoke-check", 404, "text/html")
+    missing = fetch(port, "/missing-smoke-check", 404, "text/html", headers=canonical)
+    if tracker.encode() in missing:
+        raise AssertionError("Analytics script present on 404 page")
     if b'id="flags">{"status":404}' not in missing or b'<body class="error">' not in missing:
         raise AssertionError("Missing custom 404 shell")
     if b"404 Not Found" not in js:

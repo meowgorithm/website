@@ -123,33 +123,25 @@
         packages = p: [];
         # The server's Hackage dependencies, so cabal finds them already built.
         extraDependencies = p: { libraryHaskellDepends = with p; [
-          aeson
           async
           blaze-html
           conduit
           crypton
           http-client
           http-types
-          iproute
           JuicyPixels
           mr-env
-          network-uri
-          ram
-          random
           Rasterific
           scotty
           string-conversions
           tz
-          uuid-types
           wai-extra
           wai-middleware-static
           warp
         ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-          # minio-hs and http-client-tls are left out on Darwin: their
-          # dependency crypton-x509-system does not build from nixpkgs there,
-          # so cabal builds them and their TLS dependencies into the Cabal
-          # store instead.
-          http-client-tls
+          # minio-hs is left out on Darwin: its dependency crypton-x509-system
+          # does not build from nixpkgs there, so cabal builds it and its TLS
+          # dependencies into the Cabal store instead.
           minio-hs
         ]; };
         buildInputs = with pkgs; [
