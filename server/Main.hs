@@ -30,7 +30,7 @@ import Fonts (FontCache, loadFonts, serveFont)
 import Log (exitWithErrorMessage, logInfo, printLnToStderr)
 import Network.HTTP.Types (Status, forbidden403, internalServerError500, notFound404, ok200, statusCode)
 import Network.HTTP.Types qualified as HTTP
-import Network.Wai (Middleware, Request, queryString, rawPathInfo, requestHeaders, requestMethod, responseLBS)
+import Network.Wai (Middleware, Request, queryString, rawPathInfo, rawQueryString, requestHeaders, requestMethod, responseLBS)
 import Network.Wai.Handler.Warp as Warp (defaultSettings, setPort)
 import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
 import Network.Wai.Middleware.Static qualified as Static
@@ -341,6 +341,7 @@ runWebserver cfg fonts analytics =
 
 webserver :: Config -> IORef Text -> FontCache -> Maybe Analytics -> OgState -> S.ScottyT IO ()
 webserver cfg originRef fonts analytics ogState = do
+    S.middleware redirectWww
     S.middleware $ captureOrigin cfg originRef
     S.middleware $ countPageviews analytics
     S.middleware (if cfg.debug then logStdoutDev else logStdout)
@@ -365,6 +366,19 @@ webserver cfg originRef fonts analytics ogState = do
 
     S.notFound $
         S.throw NotFound
+
+
+-- | Permanently redirect www to the main domain, keeping the path and query.
+redirectWww :: Middleware
+redirectWww app req respond
+    | host == Just "www.christianrocha.com" =
+        respond $ responseLBS HTTP.movedPermanently301 [(HTTP.hLocation, location)] ""
+    | otherwise = app req respond
+    where
+        host :: Maybe Text
+        host = T.toLower . T.takeWhile (/= ':') . convertString <$> lookup "Host" (requestHeaders req)
+
+        location = "https://christianrocha.com" <> rawPathInfo req <> rawQueryString req
 
 
 -- | Record the request's Vite origin so error pages can use it too.
