@@ -137,11 +137,11 @@ strokeWidth = 4
 
 
 {-| Stroke width of the home-screen icon's marks and hands, in viewBox units.
-It matches the clock on the page, whose lines are 1 unit wide on a
-100-unit face.
+It is a little heavier than the clock on the page, whose lines are 1 unit
+wide on a 100-unit face, so it holds up at home-screen sizes.
 -}
 iconStrokeWidth :: Float
-iconStrokeWidth = 1
+iconStrokeWidth = 1.75
 
 
 -- | Face color of the home-screen icon, matching the clock on the page.
