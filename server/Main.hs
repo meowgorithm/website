@@ -25,7 +25,7 @@ import Data.Text.Lazy qualified as LazyText
 import Data.Time (Day, LocalTime, getCurrentTime, localDay, localTimeOfDay, todHour, todMin)
 import Data.Time.Zones (utcToLocalTimeTZ)
 import Data.Time.Zones.All (TZLabel (America__New_York), tzByLabel)
-import Favicon (renderFaviconPng, renderFaviconSvg)
+import Favicon (renderAppleTouchIconPng, renderFaviconPng, renderFaviconSvg)
 import Fonts (FontCache, loadFonts, serveFont)
 import Log (exitWithErrorMessage, logInfo, logWarn, printLnToStderr)
 import Network.HTTP.Types (Status, forbidden403, internalServerError500, notFound404, ok200, statusCode)
@@ -241,15 +241,22 @@ faviconKind :: BS.ByteString -> Maybe FaviconKind
 faviconKind path
     | path `elem` ["/favicon.svg", "/static/favicon.svg"] = Just SvgFavicon
     | path `elem` ["/favicon.png", "/static/favicon.png"] = Just PngFavicon
+    | path `elem` ["/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"] = Just AppleTouchIcon
     | otherwise = Nothing
 
 
-data FaviconKind = SvgFavicon | PngFavicon
+-- | Size of the home-screen icon, in pixels.
+appleTouchIconSizePx :: Int
+appleTouchIconSizePx = 180
+
+
+data FaviconKind = SvgFavicon | PngFavicon | AppleTouchIcon
 
 
 renderFavicon :: FaviconKind -> Int -> Int -> LBS.ByteString
 renderFavicon SvgFavicon = renderFaviconSvg
 renderFavicon PngFavicon = renderFaviconPng
+renderFavicon AppleTouchIcon = renderAppleTouchIconPng appleTouchIconSizePx
 
 
 faviconHeaders :: FaviconKind -> HTTP.ResponseHeaders
@@ -261,6 +268,7 @@ faviconHeaders kind =
         contentType = case kind of
             SvgFavicon -> "image/svg+xml"
             PngFavicon -> "image/png"
+            AppleTouchIcon -> "image/png"
 
 
 {-| The hour and minute to draw. In debug mode a @?time=HH:MM@ query
@@ -479,12 +487,14 @@ page assets bodyClass title status =
                 StaticAssets staticFiles tracking -> do
                     H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href "/favicon.svg"
                     H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href "/favicon.png"
+                    H.link ! A.rel "apple-touch-icon" ! A.href "/apple-touch-icon.png"
                     H.link ! A.rel "stylesheet" ! A.href (H.textValue $ staticAsset "static/main.css" "/static/main.css" staticFiles)
                     H.title $ H.text title
                     tracking
                 ViteAssets origin -> do
                     H.link ! A.rel "icon" ! A.type_ "image/svg+xml" ! A.href "/favicon.svg"
                     H.link ! A.rel "icon" ! A.type_ "image/png" ! A.href "/favicon.png"
+                    H.link ! A.rel "apple-touch-icon" ! A.href "/apple-touch-icon.png"
                     H.title $ H.text title
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/@vite/client")
                     H.script "" ! A.type_ "module" ! A.src (H.textValue $ origin <> "/assets/js/main.js")
