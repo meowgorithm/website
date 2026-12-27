@@ -6,7 +6,7 @@ The favicon is the site's clock with reversed colors: a dark face, light
 marks and light hands, drawn bold, with no second hand. The hands show the
 given time, using the same geometry as the static favicon in @public/@.
 
-The home-screen icon draws the same clock inside an iOS-style squircle.
+The home-screen icon draws the same clock on a square in the page clock's colors.
 -}
 module Favicon (
     renderAppleTouchIconPng,
@@ -136,26 +136,44 @@ strokeWidth :: Float
 strokeWidth = 4
 
 
+{-| Stroke width of the home-screen icon's marks and hands, in viewBox units.
+It matches the clock on the page, whose lines are 1 unit wide on a
+100-unit face.
+-}
+iconStrokeWidth :: Float
+iconStrokeWidth = 1
+
+
+-- | Face color of the home-screen icon, matching the clock on the page.
+iconFaceColor :: PixelRGBA8
+iconFaceColor = PixelRGBA8 0xFF 0xFF 0xFF 0xFF
+
+
+-- | Color of the home-screen icon's marks and hands, matching the clock on the page.
+iconInkColor :: PixelRGBA8
+iconInkColor = PixelRGBA8 0x24 0x26 0x29 0xFF
+
+
 -- Apple touch icon
 
 {-| Render the home-screen icon as a PNG of the given size, for the given
 hour (0-23) and minute (0-59).
 
-The face is a full-bleed squircle in the favicon's colors, with transparent
-corners. The hour marks follow a contour inset from the squircle edge by the
-same distance everywhere, like the marks of a 1950s clock, and the hands are
+The whole square is filled with the face color of the clock on the page, so
+iOS can apply its own mask. The marks and hands use the clock's ink color.
+The hour marks follow a contour inset from the squircle edge by the same
+distance everywhere, like the marks of a 1950s clock, and the hands are
 those of the favicon.
 -}
 renderAppleTouchIconPng :: Int -> Int -> Int -> ByteString
 renderAppleTouchIconPng sizePx hour minute =
     encodePng
-        $ renderDrawing sizePx sizePx (PixelRGBA8 0 0 0 0)
-        $ withTexture (uniformTexture faceColor) (fill $ polygon $ squirclePoints sizePx)
-            >> withTexture
-                (uniformTexture inkColor)
-                ( mapM_ (fill . polygon . map toPixel) (map (contourMarkShape contour) [0 .. 11])
-                    >> mapM_ (drawRadialLine iconCenter unit (strokeWidth * unit)) (handLines hour minute)
-                )
+        $ renderDrawing sizePx sizePx iconFaceColor
+        $ withTexture
+            (uniformTexture iconInkColor)
+            ( mapM_ (fill . polygon . map toPixel) (map (contourMarkShape contour) [0 .. 11])
+                >> mapM_ (drawRadialLine iconCenter unit (iconStrokeWidth * unit)) (handLines hour minute)
+            )
     where
         unit = fromIntegral sizePx / 100
         iconCenter = V2 half half
@@ -170,24 +188,6 @@ renderAppleTouchIconPng sizePx hour minute =
 -- | Exponent of the superellipse that forms the squircle.
 squircleExponent :: Double
 squircleExponent = 5
-
-
-{-| Points along a superellipse |x|^n + |y|^n = 1 that spans the icon, an
-approximation of the iOS continuous-corner squircle.
--}
-squirclePoints :: Int -> [V2 Float]
-squirclePoints sizePx =
-    map point [0 .. steps - 1]
-    where
-        steps = 720 :: Int
-        radius = fromIntegral sizePx / 2 :: Double
-        point i =
-            V2
-                (realToFrac $ radius + radius * signed (cos t))
-                (realToFrac $ radius + radius * signed (sin t))
-            where
-                t = 2 * pi * fromIntegral i / fromIntegral steps
-        signed v = signum v * abs v ** (2 / squircleExponent)
 
 
 -- | Distance from the squircle edge to the outer end of each mark, in viewBox units.
@@ -208,7 +208,7 @@ innerMarkRadius = center - markInset - markLength
 
 
 {-| The outline of one hour mark of the home-screen icon, in viewBox units
-centered on the clock. The mark is the band of 'strokeWidth' along the ray
+centered on the clock. The mark is the band of 'iconStrokeWidth' along the ray
 from the center at its hour. Its inner end is cut square across the ray on
 the circle of radius 'innerMarkRadius', and its outer end follows the inset
 contour, so it runs parallel to the squircle edge.
@@ -223,7 +223,7 @@ contourMarkShape contour n =
         angle = 2 * pi * (turns - 0.25)
         along = (cos angle, sin angle)
         across = (-sin angle, cos angle)
-        halfWidth = realToFrac strokeWidth / 2
+        halfWidth = realToFrac iconStrokeWidth / 2
         outerEnd =
             [outerHit (-halfWidth)]
                 <> sortOn (`dot` across) (filter inBand contour)
