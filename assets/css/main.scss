@@ -36,6 +36,11 @@ a {
 a:visited {
   color: #fbff7c;
 }
+a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.12em;
+}
 h1 {
   font-size: 0.9rem;
 }
